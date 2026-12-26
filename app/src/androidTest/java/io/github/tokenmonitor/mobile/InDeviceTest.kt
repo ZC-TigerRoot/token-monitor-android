@@ -14,6 +14,7 @@ import io.github.tokenmonitor.mobile.widget.Widgets
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -76,6 +77,32 @@ class InDeviceTest {
             }
         } finally {
             store.clear()
+        }
+    }
+
+    @Test fun closedKeepAliveDoesNotRequireAnotherRefreshTap() {
+        MockWebServer().use { api ->
+            api.start(InetAddress.getByName("127.0.0.1"), 0)
+            val source = Source(Service.CUSTOM, url = "http://127.0.0.1:${api.port}/balance",
+                secret = UUID.randomUUID().toString(), allowPrivateHttp = true)
+            // Close a keep-alive socket without warning, as a short server idle timeout would do.
+            api.enqueue(MockResponse().setBody("""{"data":{"balance":"37.50"}}""")
+                .setSocketPolicy(SocketPolicy.DISCONNECT_AT_END))
+            api.enqueue(MockResponse().setBody("""{"data":{"balance":"35.00"}}"""))
+            val gateway = Gateway()
+            runBlocking {
+                val first = gateway.fetch(source, null)
+                val second = gateway.fetch(source, first)
+                assertEquals(37.50, first.accounts.single().windows.single().remaining)
+                assertEquals(35.00, second.accounts.single().windows.single().remaining)
+            }
+            assertEquals(2, api.requestCount)
+            repeat(2) {
+                val request = api.takeRequest()
+                assertEquals(0, request.sequenceNumber)
+                assertEquals("/balance", request.path)
+                assertEquals("Bearer ${source.secret}", request.getHeader("Authorization"))
+            }
         }
     }
 

@@ -34,7 +34,7 @@ Windows 用户可用 `gradlew.bat`。如果解压工具丢失可执行权限，�
 ./gradlew connectedStandardDebugAndroidTest
 ```
 
-前两条可在没有手机时执行。单元测试包括服务商请求与解析、Hub 历史、每日额度记录、异常处理及并发行为。Robolectric 在 Android 15 的框架环境下使用原生图形渲染 Compose 和 AppWidget，截图写入 `app/build/reports/screens/`。最后一条需有在线的测试设备或模拟器，覆盖真实 Android Keystore、离线保留、清除配置及两种 RemoteViews 的加载。
+前两条可在没有手机时执行。单元测试包括服务商请求与解析、Hub 历史、每日额度记录、异常处理及并发行为。Robolectric 在 Android 15 的框架环境下使用原生图形渲染 Compose 和 AppWidget，截图写入 `app/build/reports/screens/`。最后一条需有在线的测试设备或模拟器，覆盖真实 Android Keystore、离线保留、空闲连接断开后的刷新、清除配置及两种 RemoteViews 的加载。
 
 ### 与上游 Hub 联调
 
@@ -55,7 +55,7 @@ TZ=UTC VERIFY_ANDROID=1 node tools/fixture-hub.cjs ../token-monitor
 ## 发布与签名
 
 ```sh
-./gradlew assembleStandardRelease assembleXiaomiRelease
+./gradlew clean assembleStandardRelease assembleXiaomiRelease
 ```
 
 产出在 `app/build/outputs/apk/<变体>/release/`。Release 使用 R8 压缩，默认生成未签名 APK。可用 Android Studio 的 Generate Signed Bundle / APK，也可用本地 SDK 签名。以下示例仅首次需要执行 `keytool` 生成自己的证书。请用交互式提示输入密码，将证书保存在工程目录之外并安全备份。
@@ -65,6 +65,7 @@ keytool -genkeypair -keystore "$HOME/token-monitor.p12" -storetype PKCS12 \
   -alias mobile -keyalg RSA -keysize 3072 -validity 10000
 TOOLS="$ANDROID_HOME/build-tools/35.0.0"
 FLAVOR=standard
+mkdir -p build
 INPUT="app/build/outputs/apk/$FLAVOR/release/app-$FLAVOR-release-unsigned.apk"
 "$TOOLS/zipalign" -P 16 -f 4 "$INPUT" "build/$FLAVOR-aligned.apk"
 "$TOOLS/apksigner" sign --ks "$HOME/token-monitor.p12" --ks-key-alias mobile \

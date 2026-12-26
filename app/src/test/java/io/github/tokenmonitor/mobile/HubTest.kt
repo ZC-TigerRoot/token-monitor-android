@@ -7,6 +7,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.IOException
@@ -90,6 +91,28 @@ class HubTest {
             assertEquals("GET", call.method)
             assertEquals(path, call.path)
             assertEquals("Bearer example-only", call.getHeader("Authorization"))
+        }
+    }
+
+    @Test fun reconnectsWhenAReusedSocketClosesBeforeTheNextGetReturns() = useServer { api, src ->
+        // A Hub or reverse proxy may drop an idle connection without sending Connection: close.
+        // Drop the second GET before its headers arrive, then serve a fresh reading on a new socket.
+        val source = src.copy(service = Service.CUSTOM, url = "http://127.0.0.1:${api.port}/balance")
+        api.enqueue(MockResponse().setBody("""{"data":{"balance":37.50}}"""))
+        api.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+        api.enqueue(MockResponse().setBody("""{"data":{"balance":35.00}}"""))
+        val gateway = Gateway(now = { now })
+        val initial = gateway.fetch(source, null)
+        assertEquals(37.50, initial.accounts.single().windows.single().remaining)
+        val updated = gateway.fetch(source, initial)
+        assertEquals(35.00, updated.accounts.single().windows.single().remaining)
+        assertEquals(3, api.requestCount)
+        for (sequence in listOf(0, 1, 0)) {
+            val request = api.takeRequest()
+            assertEquals(sequence, request.sequenceNumber)
+            assertEquals("GET", request.method)
+            assertEquals("/balance", request.path)
+            assertEquals("Bearer example-only", request.getHeader("Authorization"))
         }
     }
 

@@ -131,7 +131,9 @@ internal class HttpTransport : Transport {
     private val client = OkHttpClient.Builder()
         .followRedirects(false)
         .followSslRedirects(false)
-        .retryOnConnectionFailure(false)
+        // Requests are read-only GETs. Recover when an idle pooled socket was closed by the
+        // server, within the same call timeout. Never follow a redirect with credentials.
+        .retryOnConnectionFailure(true)
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(14, TimeUnit.SECONDS)
         .callTimeout(22, TimeUnit.SECONDS)
