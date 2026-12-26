@@ -1,0 +1,11 @@
+<resources>
+    <color name="launcher">#0B302B</color>
+    <color name="surface">#F5F7F7</color>
+    <color name="widget_surface">#FCFEFD</color>
+    <color name="widget_text">#112D28</color>
+    <color name="widget_muted">#55706B</color>
+    <color name="widget_accent">#007B64</color>
+    <color name="widget_track">#E1EEEB</color>
+    <color name="widget_fill">#019E79</color>
+    <color name="widget_alert">#BA5324</color>
+</resources>

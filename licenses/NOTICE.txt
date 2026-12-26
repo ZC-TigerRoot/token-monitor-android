@@ -1,0 +1,20 @@
+Token Monitor Android is an independent companion to Javis603/token-monitor.
+Provider compatibility code, the Hub protocol and some tool artwork are adapted from
+https://github.com/Javis603/token-monitor at revision 3b2f86ce0143827fde93683bbb5ed8d81727efe7.
+Upstream copyright (c) 2026 Javis. See TokenMonitor-MIT.txt.
+All product names, trademarks and logos belong to their respective owners.
+No provider, Xiaomi or the upstream project endorses this app.
+
+Manrope is distributed under the SIL Open Font License 1.1. See Manrope-OFL.txt.
+https://github.com/sharanda/manrope
+
+Kotlin, kotlinx.coroutines, kotlinx.serialization, AndroidX (including Jetpack
+Compose, Material 3 and WorkManager), OkHttp and Okio use the Apache License 2.0.
+See Apache-2.0.txt and the dependency declarations in app/build.gradle.kts.
+https://kotlinlang.org/
+https://developer.android.com/jetpack
+https://square.github.io/okhttp/
+https://square.github.io/okio/
+
+The source distribution includes the Gradle Wrapper under the Apache License 2.0.
+https://gradle.org/

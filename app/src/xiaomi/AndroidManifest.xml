@@ -1,0 +1,25 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <meta-data android:name="miuiWidgetVersion" android:value="1"/>
+        <!-- Exposure broadcasts only redraw private cached summaries. They cannot start network work. -->
+        <receiver android:name=".widget.QuotaWidget" android:exported="true"
+            tools:replace="android:exported" android:process=":widgetProvider">
+            <intent-filter>
+                <action android:name="miui.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="miuiWidget" android:value="true"/>
+            <meta-data android:name="miuiWidgetRefresh" android:value="exposure"/>
+            <meta-data android:name="miuiWidgetRefreshMinInterval" android:value="60000"/>
+        </receiver>
+        <receiver android:name=".widget.UsageWidget" android:exported="true"
+            tools:replace="android:exported" android:process=":widgetProvider">
+            <intent-filter>
+                <action android:name="miui.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="miuiWidget" android:value="true"/>
+            <meta-data android:name="miuiWidgetRefresh" android:value="exposure"/>
+            <meta-data android:name="miuiWidgetRefreshMinInterval" android:value="60000"/>
+        </receiver>
+    </application>
+</manifest>

@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name" translatable="false">Token Monitor</string>
+    <string name="widget_usage">用量总览</string>
+    <string name="widget_limit">剩余额度</string>
+    <string name="widget_usage_desc">查看今日 Token、费用与常用额度</string>
+    <string name="widget_limit_desc">查看指定账户的剩余额度和重置时间</string>
+    <string name="widget_refresh">刷新数据</string>
+    <string name="widget_setup">点按连接</string>
+    <string name="widget_today">今日 Token</string>
+    <string name="widget_blank">—</string>
+    <string name="widget_preview_usage" translatable="false">1.24M</string>
+    <string name="widget_preview_limit" translatable="false">73%</string>
+    <string name="widget_preview_provider" translatable="false">Codex</string>
+    <string name="widget_preview_cost" translatable="false">$8.92</string>
+    <string name="widget_preview_reset">2 小时后重置</string>
+</resources>

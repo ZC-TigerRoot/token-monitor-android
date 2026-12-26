@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.Monitor" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/surface</item>
+        <item name="android:colorAccent">@color/widget_accent</item>
+        <item name="android:navigationBarColor">@color/surface</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+</resources>

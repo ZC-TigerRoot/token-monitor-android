@@ -1,0 +1,33 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="horizontal" android:gravity="center" android:paddingHorizontal="16dp" android:paddingVertical="10dp"
+    android:background="@drawable/widget_shape">
+    <LinearLayout android:id="@+id/usage_part" android:layout_width="0dp" android:layout_weight="1.06"
+        android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            android:orientation="horizontal" android:gravity="center_vertical">
+            <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/brand"
+                android:importantForAccessibility="no"/>
+            <TextView android:id="@+id/widget_usage_title" android:layout_width="match_parent" android:layout_height="match_parent"
+                android:layout_marginStart="6dp" android:gravity="center_vertical" android:maxLines="1"
+                android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="14sp"
+                android:text="@string/widget_today" android:textColor="@color/widget_text" android:textStyle="bold"/>
+        </LinearLayout>
+        <TextView android:id="@+id/widget_total" android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_weight="1.65" android:maxLines="1" android:gravity="center_vertical" android:textColor="@color/widget_text"
+            android:fontFamily="@font/manrope_bold" android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="12sp" android:autoSizeMaxTextSize="33sp" android:text="@string/widget_blank"/>
+        <TextView android:id="@+id/widget_cost" android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_weight="1.08" android:gravity="center_vertical" android:textColor="@color/widget_accent"
+            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="15sp"
+            android:maxLines="1" android:ellipsize="end" android:text="@string/widget_setup"/>
+        <TextView android:id="@+id/widget_sync" android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_weight="0.87" android:gravity="center_vertical" android:textColor="@color/widget_muted"
+            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="9sp" android:autoSizeMaxTextSize="11sp"
+            android:maxLines="1" android:ellipsize="end"/>
+    </LinearLayout>
+    <TextView android:layout_width="1dp" android:layout_height="match_parent" android:layout_marginHorizontal="13dp"
+        android:layout_marginVertical="9dp" android:background="@color/widget_track" android:importantForAccessibility="no"/>
+    <include layout="@layout/widget_ratio" android:layout_width="0dp" android:layout_height="match_parent"
+        android:layout_weight="1" />
+</LinearLayout>
