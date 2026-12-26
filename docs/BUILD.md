@@ -34,11 +34,11 @@ Windows 用户可用 `gradlew.bat`。如果解压工具丢失可执行权限，�
 ./gradlew connectedStandardDebugAndroidTest
 ```
 
-前两条可在没有手机时执行。单元测试包括服务商请求与解析、Hub 历史、每日额度记录、异常处理及并发行为。Robolectric 在 Android 15 的框架环境下使用原生图形渲染 Compose 和 AppWidget，截图写入 `app/build/reports/screens/`。最后一条需有在线的测试设备或模拟器，覆盖真实 Android Keystore、离线保留、空闲连接断开后的刷新、清除配置及两种 RemoteViews 的加载。
+前两条可在没有手机时执行。单元测试覆盖服务商请求与解析、ChatGPT 设备码流程及令牌轮换、CodingPass 插件协议、Hub 实时推送及回退、任务时效、历史、每日额度记录和并发刷新。Robolectric 在 Android 15 的框架环境下渲染手机、平板、横屏显示器和 AppWidget，截图写入 `app/build/reports/screens/`。最后一条需有在线的测试设备或模拟器，覆盖真实 Android Keystore、任务不落盘、离线保留、空闲连接断开后的刷新、清除配置及两种 RemoteViews 的加载。
 
 ### 与上游 Hub 联调
 
-默认的 Gradle 测试会跳过两项依赖本地服务的用例。完整联调用 Node.js 运行上游 `createHub` 和 Worker 的 `HubDO`，Worker 采用内存存储适配器。测试仅使用合成数据，不需要真实账户，也没有向外部 Worker 部署。
+默认的 Gradle 测试会跳过两项依赖本地服务的用例。完整联调用 Node.js 运行上游 `createHub` 和 Worker 的 `HubDO`，Worker 采用内存存储适配器。覆盖私有统计、实时 SSE 快照、任务状态、Worker 公开预览和历史。测试仅使用合成数据，不需要真实账户，也没有向外部 Worker 部署。
 
 使用 Node.js 24，保证测试端口 `127.0.0.1:17329` 和 `127.0.0.1:17330` 空闲。从安卓工程根目录执行以下命令。如果已有对应上游版本，可以跳过克隆并调整最后一个参数。
 

@@ -2,7 +2,6 @@ package io.github.tokenmonitor.mobile.ui
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -50,8 +49,7 @@ internal fun History(data: Saved, now: Long, connect: () -> Unit) {
     val hasUnpriced = available.any { it.usage.unpriced > 0 || it.usage.cost == null }
     val totalCost = knownCosts.takeIf { it.isNotEmpty() }?.sum()
     val fmt = DateTimeFormatter.ofPattern(if (start.year == today.year) "M 月 d 日" else "yy/MM/dd")
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    AdaptiveFeed(first = {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Segments(listOf("7 天", "30 天"), range, compact = true) { range = it; page = 0 }
@@ -105,6 +103,7 @@ internal fun History(data: Saved, now: Long, connect: () -> Unit) {
                 }
             }
         }
+    }, second = {
         item { Section("每日明细", "点按查看详情") }
         items(values.reversed(), key = { it.first.toString() }) { (date, item) ->
             Row(Modifier.fillMaxWidth().clip(panel).background(colors.surface)
@@ -126,7 +125,7 @@ internal fun History(data: Saved, now: Long, connect: () -> Unit) {
                 }
             }
         }
-    }
+    })
     detail?.let { day ->
         ModalBottomSheet(onDismissRequest = { detail = null }, containerColor = colors.background,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {

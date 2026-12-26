@@ -59,12 +59,33 @@ class WidgetTest {
             assertEquals(730, view.findViewById<ProgressBar>(R.id.widget_meter).progress)
             assertTrue(view.findViewById<View>(R.id.widget_refresh).hasOnClickListeners())
             assertTrue(view.findViewById<View>(R.id.quota_part).hasOnClickListeners())
+            assertEquals("1.28M", view.label(R.id.widget_total))
+            assertTrue(view.findViewById<View>(R.id.usage_part).hasOnClickListeners())
             if (wide) {
-                assertEquals("1.28M", view.label(R.id.widget_total))
                 assertEquals("估算 $8.74", view.label(R.id.widget_cost))
-                assertTrue(view.findViewById<View>(R.id.usage_part).hasOnClickListeners())
+            } else {
+                assertEquals("累计 Token", view.label(R.id.widget_lifetime_title))
+                assertEquals(compact(Examples.data(now).hub!!.allTime!!.tokens), view.label(R.id.widget_lifetime))
+                assertTrue(view.findViewById<View>(R.id.usage_part).height > 0)
             }
         }
+    }
+
+    @Test fun compactWidgetFitsAtMinimumAndDistinguishesHubOnlyAndQuotaOnly() {
+        val smallest = draw(false, 110, 100, data, "widget-compact-min")
+        for (id in listOf(R.id.widget_provider, R.id.widget_value, R.id.widget_window, R.id.widget_meta,
+            R.id.widget_usage_title, R.id.widget_total, R.id.widget_lifetime_title, R.id.widget_lifetime)) {
+            assertTrue(smallest.findViewById<TextView>(id).height > 0)
+        }
+        val hub = draw(false, 160, 154, data.copy(window = null, provider = ""), "widget-compact-hub")
+        assertEquals("今日 Token", hub.label(R.id.widget_provider))
+        assertEquals("1.28M", hub.label(R.id.widget_value))
+        assertEquals("本月 Token", hub.label(R.id.widget_usage_title))
+        val direct = draw(false, 160, 154, data.copy(tokens = null, allTimeTokens = null, monthTokens = null,
+            secondary = Window("每周", percentLeft = 42.0)), "widget-compact-direct")
+        assertEquals("每周剩余", direct.label(R.id.widget_usage_title))
+        assertEquals("42%", direct.label(R.id.widget_total))
+        assertEquals(View.GONE, direct.findViewById<View>(R.id.widget_second).visibility)
     }
 
     @Test @Config(qualifiers = "zh-rCN-w320dp-h640dp-night-xxhdpi")

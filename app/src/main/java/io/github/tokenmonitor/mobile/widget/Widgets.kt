@@ -125,28 +125,35 @@ internal object Widgets {
         val layout = if (wide) R.layout.widget_usage else R.layout.widget_quota
         return RemoteViews(context.packageName, layout).apply {
             val window = data.window
-            setOnClickPendingIntent(android.R.id.background, open(if (wide) OPEN_USAGE else OPEN_QUOTA))
-            setOnClickPendingIntent(R.id.quota_part, open(OPEN_QUOTA))
+            val usageOnly = !wide && data.usageOnly
+            setOnClickPendingIntent(android.R.id.background, open(if (wide || usageOnly) OPEN_USAGE else OPEN_QUOTA))
+            setOnClickPendingIntent(R.id.quota_part, open(if (usageOnly) OPEN_USAGE else OPEN_QUOTA))
             setOnClickPendingIntent(R.id.widget_provider, open(if (data.hasSources) SETUP else OPEN_USAGE))
-            setContentDescription(R.id.widget_provider, data.provider.ifBlank { "剩余额度" } + "，设置此小组件")
+            val title = if (usageOnly) data.usageTitle(now) else data.provider.ifBlank { "剩余额度" }
+            setContentDescription(R.id.widget_provider, "$title，设置此小组件")
             setOnClickPendingIntent(R.id.widget_refresh, refresh)
-            setTextViewText(R.id.widget_provider, data.provider.ifBlank { "剩余额度" })
+            setTextViewText(R.id.widget_provider, title)
             val expired = window?.elapsed(now) == true
-            setTextViewText(R.id.widget_value, if (expired) "—" else window?.headline(true) ?: "—")
+            setTextViewText(R.id.widget_value, when {
+                usageOnly -> compact(requireNotNull(data.tokens))
+                expired -> "—"
+                else -> window?.headline(true) ?: "—"
+            })
             val low = (window?.percentLeft ?: 100.0) <= 20.0
             val color = when {
                 expired -> R.color.widget_muted
-                low || data.quotaError -> R.color.widget_alert
+                low || data.quotaError || (usageOnly && data.hubError) -> R.color.widget_alert
                 else -> R.color.widget_accent
             }
             setTextColor(R.id.widget_value, context.getColor(color))
             val label = when {
+                usageOnly -> "估算 ${data.cost}"
                 data.missingPin -> "额度不可用"
                 window == null -> if (data.hasSources) "暂无额度" else "尚未连接"
                 else -> window.caption()
             }
             setTextViewText(R.id.widget_window, label)
-            setTextViewText(R.id.widget_meta, data.quotaMeta(now))
+            setTextViewText(R.id.widget_meta, if (usageOnly) data.syncTime(now) else data.quotaMeta(now))
             val ratio = window?.meterValue?.takeIf { window.meter && !expired }
             setViewVisibility(R.id.widget_meter, if (ratio != null) View.VISIBLE else View.GONE)
             if (ratio != null) setProgressBar(R.id.widget_meter, 1000, (ratio * 10).roundToInt(), false)
@@ -155,9 +162,19 @@ internal object Widgets {
                 setTextViewText(R.id.widget_usage_title, data.usageTitle(now))
                 setTextViewText(R.id.widget_total, data.tokens?.let(::compact) ?: "—")
                 setTextViewText(R.id.widget_cost, if (data.tokens == null) "连接 Hub" else "估算 ${data.cost}")
-                setTextViewText(R.id.widget_sync, data.hubAt?.let {
-                    (if (data.hubError) "缓存 " else "同步 ") + it.clock(now)
-                } ?: "点按查看")
+                setTextViewText(R.id.widget_sync, data.syncTime(now))
+            } else {
+                val lines = data.compactLines(now)
+                setViewVisibility(R.id.usage_part, if (lines.isEmpty()) View.GONE else View.VISIBLE)
+                setViewVisibility(R.id.widget_second, if (lines.size > 1) View.VISIBLE else View.GONE)
+                setOnClickPendingIntent(R.id.usage_part, open(if (data.tokens == null) OPEN_QUOTA else OPEN_USAGE))
+                setTextViewText(R.id.widget_usage_title, lines.firstOrNull()?.first.orEmpty())
+                setTextViewText(R.id.widget_total, lines.firstOrNull()?.second.orEmpty())
+                setTextViewText(R.id.widget_lifetime_title, lines.getOrNull(1)?.first.orEmpty())
+                setTextViewText(R.id.widget_lifetime, lines.getOrNull(1)?.second.orEmpty())
+                val tone = if (data.hubError || data.tokens == null && data.quotaError) R.color.widget_alert else R.color.widget_text
+                setTextColor(R.id.widget_total, context.getColor(tone))
+                setTextColor(R.id.widget_lifetime, context.getColor(tone))
             }
         }
     }

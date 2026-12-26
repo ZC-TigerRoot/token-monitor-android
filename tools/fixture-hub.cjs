@@ -34,7 +34,18 @@ function device(index) {
   });
   return {
     deviceId: id, hostname: index ? 'Studio' : 'MacBook Pro', osName: index ? 'Linux' : 'macOS',
-    updatedAt: iso(), historyAvailable: true, today: period(client, model, tokens, cost),
+    updatedAt: iso(), historyAvailable: true, today: {
+      ...period(client, model, tokens, cost),
+      sessions: {
+        [client + ':demo-' + id]: {
+          client, sessionId: 'demo-' + id, totalTokens: tokens, latestModel: model, lastUsedAt: iso(),
+          turnEnded: false, ...(index ? {} : {waitingForInput: true}), models: { [model]: tokens }
+        },
+        [client + ':done-' + id]: {
+          client, sessionId: 'done-' + id, lastUsedAt: iso(), turnEnded: true
+        }
+      }
+    },
     month: period(client, model, tokens * 18, cost * 18),
     allTime: period(client, model, tokens * 150, cost * 150),
     limits: {
@@ -78,14 +89,22 @@ async function startWorker() {
   }
   const server = createServer(async (req, res) => {
     try {
-      if (req.method !== 'GET' || !['/api/stats','/api/public/stats','/api/history'].includes(req.url)) {
+      if (req.method !== 'GET' || !['/api/stats','/api/public/stats','/api/history','/api/stats/stream'].includes(req.url)) {
         return res.writeHead(404).end();
       }
       const headers = req.headers.authorization ? { authorization: req.headers.authorization } : {};
-      const response = await worker.fetch(new Request('https://fixture.invalid' + req.url, { headers }));
+      const controller = new AbortController();
+      res.once('close', () => controller.abort());
+      const response = await worker.fetch(new Request('https://fixture.invalid' + req.url, { headers, signal: controller.signal }));
+      if (response.headers.get('content-type')?.startsWith('text/event-stream')) {
+        res.writeHead(response.status, { 'Content-Type': 'text/event-stream' });
+        for await (const chunk of response.body) res.write(chunk);
+        return res.end();
+      }
       res.writeHead(response.status, { 'Content-Type': 'application/json' }).end(await response.text());
     } catch {
-      res.writeHead(500).end();
+      if (!res.headersSent) res.writeHead(500);
+      res.end();
     }
   });
   await new Promise((resolve, reject) => {

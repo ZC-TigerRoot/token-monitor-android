@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.Font
@@ -187,6 +188,7 @@ internal fun Empty(icon: Int, heading: String, detail: String, action: String? =
 
 private fun logoId(id: String): Int? = when (id.lowercase()) {
     "codex", "openai" -> R.drawable.tool_codex
+    "codingpass" -> R.drawable.tool_codingpass
     "claude", "anthropic" -> R.drawable.tool_claude
     "deepseek", "dsh" -> R.drawable.tool_deepseek
     "copilot" -> R.drawable.tool_copilot
@@ -225,13 +227,14 @@ private fun logoId(id: String): Int? = when (id.lowercase()) {
 
 @Composable
 internal fun brandColor(id: String): Color = when (id) {
-    "claude" -> if (isSystemInDarkTheme()) Color(0xFFFFAE86) else Color(0xFFC15D36)
-    "codex" -> if (isSystemInDarkTheme()) Color(0xFF65DCC6) else Color(0xFF008773)
+    "codingpass" -> if (colors.surface.luminance() < .5f) Color(0xFFFF996B) else Color(0xFFD44510)
+    "claude" -> if (colors.surface.luminance() < .5f) Color(0xFFFFAE86) else Color(0xFFC15D36)
+    "codex" -> if (colors.surface.luminance() < .5f) Color(0xFF65DCC6) else Color(0xFF008773)
     "deepseek", "dsh", "gemini", "gemini-cli", "kimi" ->
-        if (isSystemInDarkTheme()) Color(0xFF99BCFF) else Color(0xFF3E6EDA)
+        if (colors.surface.luminance() < .5f) Color(0xFF99BCFF) else Color(0xFF3E6EDA)
     "copilot", "cursor", "openrouter", "kiro" ->
-        if (isSystemInDarkTheme()) Color(0xFFBDAAFF) else Color(0xFF7860CB)
-    "minimax", "openclaw" -> if (isSystemInDarkTheme()) Color(0xFFFF9A9A) else Color(0xFFC94C5B)
+        if (colors.surface.luminance() < .5f) Color(0xFFBDAAFF) else Color(0xFF7860CB)
+    "minimax", "openclaw" -> if (colors.surface.luminance() < .5f) Color(0xFFFF9A9A) else Color(0xFFC94C5B)
     else -> colors.primary
 }
 

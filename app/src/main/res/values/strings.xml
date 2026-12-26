@@ -3,7 +3,9 @@
     <string name="widget_usage">用量总览</string>
     <string name="widget_limit">剩余额度</string>
     <string name="widget_usage_desc">查看今日 Token、费用与常用额度</string>
-    <string name="widget_limit_desc">查看指定账户的剩余额度和重置时间</string>
+    <string name="widget_limit_desc">查看今日和累计 Token、剩余额度与重置时间</string>
+    <string name="widget_lifetime">累计 Token</string>
+    <string name="widget_preview_lifetime" translatable="false">186M</string>
     <string name="widget_refresh">刷新数据</string>
     <string name="widget_setup">点按连接</string>
     <string name="widget_today">今日 Token</string>

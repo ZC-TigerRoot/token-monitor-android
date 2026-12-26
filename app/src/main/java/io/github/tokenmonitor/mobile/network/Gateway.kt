@@ -4,6 +4,8 @@ import io.github.tokenmonitor.mobile.model.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import java.net.URLEncoder
@@ -11,18 +13,36 @@ import java.time.ZoneId
 
 internal fun interface Fetcher {
     suspend fun fetch(source: Source, previous: Snapshot?): Snapshot
+    suspend fun live(source: Source, previous: Snapshot?) = fetch(source, previous)
+    fun oauth(): ChatGptOAuth = throw Problem("当前环境不支持 ChatGPT 登录")
+    fun events(source: Source): Flow<Snapshot> = emptyFlow()
 }
 
 internal class Gateway(
     private val transport: Transport = HttpTransport(),
     private val now: () -> Long = System::currentTimeMillis,
 ) : Fetcher {
+    override fun oauth() = ChatGptOAuth(transport, now)
+
+    override fun events(source: Source): Flow<Snapshot> {
+        if (!source.service.isHub || source.publicStats) return emptyFlow()
+        val hub = source.normalized()
+        return transport.events(hub.baseUrl + "/api/stats/stream", mapOf("Authorization" to "Bearer ${hub.secret}")) {
+            Hub.event(it, hub, now())
+        }
+    }
+
+    override suspend fun live(source: Source, previous: Snapshot?): Snapshot {
+        if (!source.service.isHub) return fetch(source, previous)
+        return Hub.fetch(transport, source.normalized(), previous?.hub, now(), foreground = true)
+    }
+
     override suspend fun fetch(source: Source, previous: Snapshot?): Snapshot {
         val selected = source.normalized()
         val instant = now()
         if (selected.service.isHub) return Hub.fetch(transport, selected, previous?.hub, instant)
 
-        val result = Direct(transport, selected, instant).query()
+        val result = Direct(transport, selected, instant).query(verify = previous == null)
         val account = Account(
             id = selected.id,
             provider = selected.service.provider,
@@ -33,7 +53,8 @@ internal class Gateway(
             spend = result.spend,
             updated = instant,
         )
-        if (!account.hasReading) throw Problem("接口未返回可识别的额度，请检查套餐、密钥类型或字段映射")
+        if (!account.hasReading && !(selected.service == Service.CODINGPASS && result.notice.isNotBlank()))
+            throw Problem("接口未返回可识别的额度，请检查套餐、密钥类型或字段映射")
         return Snapshot(instant, accounts = listOf(account), notice = result.notice)
     }
 }
@@ -50,10 +71,11 @@ private class Direct(
         return body
     }
 
-    suspend fun query(): Quota = when (source.service) {
+    suspend fun query(verify: Boolean): Quota = when (source.service) {
         Service.HUB -> error("Hub is handled by the aggregate reader")
         Service.CODEX -> Plans.codex(request("https://chatgpt.com/backend-api/wham/usage",
             if (source.accountId.isBlank()) bearer else bearer + ("ChatGPT-Account-Id" to source.accountId)))
+        Service.CODINGPASS -> CodingPass.query(transport, source.secret, verify)
         Service.CLAUDE -> Plans.claude(request("https://api.anthropic.com/api/oauth/usage?cedar_ember=1",
             bearer + ("anthropic-beta" to "oauth-2025-04-20")))
         Service.COPILOT -> Plans.copilot(request("https://api.github.com/copilot_internal/user", mapOf(

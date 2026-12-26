@@ -3,8 +3,7 @@ package io.github.tokenmonitor.mobile.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -80,20 +79,21 @@ internal fun Quotas(data: Saved, now: Long, demo: Boolean, pin: (Pin?) -> Unit,
     var filter by rememberSaveable { mutableIntStateOf(0) }
     val readings = data.readings
     val entries = readings.filter { when (filter) { 1 -> it.fromHub; 2 -> !it.fromHub; else -> true } }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 24.dp),
+    LazyVerticalGrid(columns = GridCells.Adaptive(320.dp), modifier = Modifier.fillMaxSize(),
+        horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
+        item(span = { GridItemSpan(maxLineSpan) }) {
             Segments(listOf("全部", "Hub 同步", "手机直查"), filter, Modifier.fillMaxWidth()) { filter = it }
         }
         if (entries.isEmpty()) {
-            item {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 val fromHub = filter == 1
                 Empty(if (fromHub) R.drawable.ic_cloud else R.drawable.ic_wallet, "暂无账户额度",
                     if (fromHub) "请先连接 Hub，并在电脑端启用账户的额度检测和同步。" else "添加账户，即可通过原项目使用的接口直接查询额度。",
                     if (demo) null else if (fromHub) "查看设置" else "添加直查账户", if (fromHub) settings else add)
             }
         } else {
-            item {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 Row(Modifier.fillMaxWidth().clip(panel).clickable(onClick = widgets).padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Text("共 ${entries.size} 个账户", fontSize = 13.sp, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
@@ -103,14 +103,14 @@ internal fun Quotas(data: Saved, now: Long, demo: Boolean, pin: (Pin?) -> Unit,
                 }
             }
         }
-        if (entries.any { !it.account.identified }) item {
+        if (entries.any { !it.account.identified }) item(span = { GridItemSpan(maxLineSpan) }) {
             Notice("服务器未提供稳定标识的账户只显示当前额度，无法固定或保留每日记录。")
         }
         items(entries) { entry ->
             AccountCard(entry, now, data.pin, if (demo) null else pin)
         }
         if (entries.isNotEmpty() && !demo) {
-            item { Secondary("添加直查账户", icon = R.drawable.ic_plus, onClick = add) }
+            item(span = { GridItemSpan(maxLineSpan) }) { Secondary("添加直查账户", icon = R.drawable.ic_plus, onClick = add) }
         }
     }
 }

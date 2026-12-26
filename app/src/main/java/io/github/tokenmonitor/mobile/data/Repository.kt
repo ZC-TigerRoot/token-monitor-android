@@ -5,6 +5,7 @@ import io.github.tokenmonitor.mobile.network.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -15,6 +16,7 @@ internal data class State(
     val ready: Boolean = false,
     val saved: Saved = Saved(),
     val busy: Set<String> = emptySet(),
+    val streaming: Boolean = false,
     val locked: Boolean = false,
     val warning: String = "",
 )
@@ -28,7 +30,8 @@ internal class Repository(
     private val state = MutableStateFlow(State())
     val ui = state.asStateFlow()
     private val lock = Mutex()
-    private val refreshLock = Mutex()
+    private data class Attempt(val at: Long, val retryAfter: Long = 0)
+    private val attempts = mutableMapOf<String, Attempt>()
     private var data = Saved()
     private val permits = Semaphore(3)
 
@@ -49,10 +52,10 @@ internal class Repository(
         load()
     }
 
-    private fun expose() {
+    private fun expose(publishWidgets: Boolean = true) {
         // UI and widget projections do not contain credentials.
-        val safe = data.copy(connections = data.connections.map { it.copy(source = it.source.copy(secret = "")) })
-        val warning = try {
+        val safe = data.copy(connections = data.connections.map { it.copy(source = it.source.redacted()) })
+        val warning = if (!publishWidgets) state.value.warning else try {
             publish(safe)
             ""
         } catch (_: Exception) {
@@ -76,6 +79,13 @@ internal class Repository(
         expose()
     }
 
+    suspend fun signIn(draft: Source, showCode: (String) -> Unit) {
+        require(draft.service == Service.CODEX)
+        val source = api.oauth().login(draft, showCode)
+        currentCoroutineContext().ensureActive()
+        connect(source)
+    }
+
     suspend fun connect(draft: Source): Unit = withContext(Dispatchers.IO) {
         load()
         val before = lock.withLock {
@@ -84,7 +94,9 @@ internal class Repository(
         }
         val reuse = before != null && draft.secret.isBlank() && !draft.publicStats
         val selected = if (reuse) {
-            val value = draft.copy(secret = requireNotNull(before).secret).normalized()
+            requireNotNull(before)
+            val value = draft.copy(secret = before.secret, refreshToken = before.refreshToken, oauthUserId = before.oauthUserId,
+                expiresAt = before.expiresAt).normalized()
             if (!value.sameDestination(before)) throw Problem("地址或账户已更换，请重新填写密钥")
             value
         } else draft.normalized()
@@ -97,13 +109,17 @@ internal class Repository(
             if (selected.service.isHub && data.server != null && index == -1) throw Problem("已有同步服务器，请编辑原连接")
             // A GLM Team pool is keyed by its organization and project, independent of API key rotation.
             val sameAccount = before?.copy(name = selected.name) == selected ||
-                (selected.service == Service.GLM_TEAM && before?.sameDestination(selected) == true)
+                (selected.service == Service.GLM_TEAM && before?.sameDestination(selected) == true) ||
+                // Different users may belong to the same ChatGPT workspace.
+                (selected.codexOAuth && selected.accountId.isNotBlank() && selected.oauthUserId.isNotBlank() &&
+                    before?.oauthUserId == selected.oauthUserId && before.sameDestination(selected))
             val old = data.connections.getOrNull(index).takeIf { sameAccount }
             val connection = Connection(selected, snapshot).withRecordsFrom(old)
             val list = data.connections.toMutableList()
             if (index < 0) list.add(connection) else list[index] = connection
             val next = if (sameAccount) data else data.withoutPins(selected.id)
             commit(next.copy(connections = list))
+            attempts[selected.id] = Attempt(snapshot.fetchedAt)
         }
     }
 
@@ -112,9 +128,10 @@ internal class Repository(
         widgetPins = widgetPins.filterValues { it.accountId.substringBefore('/') != id },
     )
 
-    suspend fun remove(id: String) = withContext(Dispatchers.IO) {
+    suspend fun remove(id: String): Unit = withContext(Dispatchers.IO) {
         lock.withLock {
             commit(data.withoutPins(id).copy(connections = data.connections.filterNot { it.source.id == id }))
+            attempts.remove(id)
         }
     }
 
@@ -122,6 +139,7 @@ internal class Repository(
         lock.withLock {
             try { storage.clear() } catch (_: Exception) { throw Problem("未能清除本机存储，请稍后重试") }
             data = Saved()
+            attempts.clear()
             expose()
         }
     }
@@ -146,48 +164,156 @@ internal class Repository(
         lock.withLock { commit(data.copy(intervalMinutes = minutes)) }
     }
 
-    suspend fun refresh(id: String? = null, onlyIfOlderThan: Long? = null) = withContext(Dispatchers.IO) {
-        load()
-        // A widget tap during a schedule tick can reuse that tick's result.
-        if (!refreshLock.tryLock()) return@withContext
-        try {
+    suspend fun foregroundInterval(hub: Boolean, seconds: Int) = withContext(Dispatchers.IO) {
+        require(seconds in if (hub) hubIntervals else directIntervals)
+        lock.withLock { commit(if (hub) data.copy(hubSeconds = seconds) else data.copy(directSeconds = seconds)) }
+    }
+
+    private fun due(connection: Connection, now: Long): Boolean {
+        val hub = connection.source.service.isHub
+        val interval = when {
+            !hub -> data.directSeconds
+            data.hubCadence != HUB_PUSH -> data.hubCadence
+            state.value.streaming -> 300 // Periodically check history and device freshness even on a quiet stream.
+            else -> 5
+        }
+        if (interval <= 0) return false
+        val attempt = attempts[connection.source.id]
+        if (attempt != null && now < attempt.retryAfter && now >= attempt.at) return false
+        // A restored private snapshot deliberately has no session titles.
+        if (hub && !connection.source.publicStats && attempt == null) return true
+        val last = attempt?.at ?: connection.snapshot?.fetchedAt ?: return true
+        return now < last || now - last >= interval * 1000L
+    }
+
+    suspend fun refresh(id: String? = null, onlyIfOlderThan: Long? = null, foregroundAt: Long? = null) =
+        withContext(Dispatchers.IO) {
+            load()
+            // Reserve sources independently. A slow provider must not block live Hub updates.
             val initial = lock.withLock {
                 checkReady()
-                data.connections.filter { connection ->
-                    (id == null || connection.source.id == id) &&
-                        (onlyIfOlderThan == null || (connection.snapshot?.fetchedAt ?: 0) < onlyIfOlderThan)
+                data.connections.filter { link ->
+                    val key = link.source.id
+                    key !in state.value.busy && (id == null || key == id) &&
+                        (onlyIfOlderThan == null || (link.snapshot?.fetchedAt ?: 0) < onlyIfOlderThan) &&
+                        (foregroundAt == null || due(link, foregroundAt))
+                }.also { links ->
+                    if (links.isNotEmpty()) state.update { it.copy(busy = it.busy + links.map { link -> link.source.id }) }
                 }
             }
             if (initial.isEmpty()) return@withContext
-            state.update { it.copy(busy = initial.map { c -> c.source.id }.toSet()) }
             coroutineScope {
-                initial.map { starting ->
-                    async {
-                        val changed = try {
-                            permits.withPermit {
-                                Connection(starting.source, api.fetch(starting.source, starting.snapshot))
-                                    .withRecordsFrom(starting)
-                            }
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (error: Exception) {
-                            starting.copy(error = error.explain())
-                        }
-                        lock.withLock {
-                            val current = data.connections.indexOfFirst { it === starting }
-                            if (current >= 0) {
-                                val list = data.connections.toMutableList()
-                                list[current] = changed
-                                commit(data.copy(connections = list))
-                            }
-                        }
-                        state.update { it.copy(busy = it.busy - starting.source.id) }
+                initial.map { link ->
+                    async { permits.withPermit { refreshOne(link, foregroundAt) } }.also { job ->
+                        job.invokeOnCompletion { state.update { it.copy(busy = it.busy - link.source.id) } }
                     }
                 }.awaitAll()
             }
-        } finally {
-            state.update { it.copy(busy = emptySet()) }
-            refreshLock.unlock()
+        }
+
+    /** Call under lock. A late response cannot revive a removed or edited source. */
+    private fun replace(expected: Connection, updated: Connection, fast: Boolean = false): Boolean {
+        val index = data.connections.indexOfFirst { it === expected }
+        if (index < 0) return false
+        val next = data.copy(connections = data.connections.toMutableList().apply { set(index, updated) })
+        val old = expected.snapshot
+        val fresh = updated.snapshot
+        // Heartbeats and task-only changes don't require re-encrypting history every time.
+        val unchanged = fast && expected.error == updated.error && old != null && fresh != null &&
+            old.fetchedAt / 60_000 == fresh.fetchedAt / 60_000 &&
+            fresh.copy(fetchedAt = old.fetchedAt, hub = fresh.hub?.copy(tasks = old.hub?.tasks)) == old
+        if (unchanged) {
+            data = next
+            expose(publishWidgets = false)
+        } else commit(next)
+        return true
+    }
+
+    /** Collected only by the visible activity. Timed pulls remain available on unsupported Hubs. */
+    suspend fun watchHub() = withContext(Dispatchers.IO) {
+        load()
+        val source = lock.withLock { data.server?.source?.takeIf { !it.publicStats && data.hubCadence == HUB_PUSH } }
+            ?: return@withContext
+        while (isActive) {
+            var reconnect = 60_000L
+            try {
+                api.events(source).collect { push ->
+                    state.first { source.id !in it.busy }
+                    lock.withLock {
+                        val current = data.server ?: return@withLock
+                        if (current.source != source || data.hubCadence != HUB_PUSH) return@withLock
+                        state.update { it.copy(streaming = true) }
+                        val previous = current.snapshot
+                        if (source.id in state.value.busy || (previous?.fetchedAt ?: 0) > push.fetchedAt) return@withLock
+                        val old = previous?.hub
+                        val hub = push.hub ?: return@withLock
+                        val merged = if (old == null || old.historyFetchedAt == 0L) hub else hub.copy(
+                            days = old.days, historyRevision = old.historyRevision, historyFetchedAt = old.historyFetchedAt,
+                            historyWarning = old.historyWarning,
+                        )
+                        val updated = Connection(source, push.copy(hub = merged)).withRecordsFrom(current)
+                        replace(current, updated, fast = true)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if ((e as? Problem)?.status in listOf(401, 403, 429)) reconnect = 300_000L
+            } finally {
+                state.update { it.copy(streaming = false) }
+            }
+            delay(reconnect)
+            if (lock.withLock { data.server?.source != source || data.hubCadence != HUB_PUSH }) break
+        }
+    }
+
+    private suspend fun refreshOne(starting: Connection, foregroundAt: Long?) {
+        var expected = starting
+        val id = expected.source.id
+        suspend fun renew(): Boolean {
+            currentCoroutineContext().ensureActive()
+            // A successful refresh can invalidate the previous refresh token. Persist its
+            // replacement before attempting usage, even if the view closes or usage fails.
+            return withContext(NonCancellable) {
+                val rotated = api.oauth().renew(expected.source)
+                lock.withLock {
+                    val updated = expected.copy(source = rotated)
+                    replace(expected, updated).also { if (it) expected = updated }
+                }
+            }
+        }
+        suspend fun request() = if (foregroundAt == null) api.fetch(expected.source, expected.snapshot)
+            else api.live(expected.source, expected.snapshot)
+
+        var backoff = 0L
+        val clock = foregroundAt ?: System.currentTimeMillis()
+        val changed = try {
+            val source = expected.source
+            val expiring = source.codexOAuth && source.expiresAt?.let { it <= clock + 60_000 } == true
+            if (expiring && !renew()) return
+            val snapshot = try {
+                request()
+            } catch (e: Problem) {
+                if (!source.codexOAuth || expiring || e.status != 401) throw e
+                if (!renew()) return
+                request()
+            }
+            Connection(expected.source, snapshot).withRecordsFrom(expected)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            backoff = when ((e as? Problem)?.status) {
+                401, 403 -> 300_000L
+                429 -> 120_000L
+                else -> 15_000L
+            }
+            expected.copy(error = e.explain())
+        }
+        currentCoroutineContext().ensureActive()
+        lock.withLock {
+            if (replace(expected, changed, fast = foregroundAt != null)) {
+                attempts[id] = Attempt(clock, clock + backoff)
+            }
         }
     }
 }

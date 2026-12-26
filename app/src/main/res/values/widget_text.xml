@@ -1,0 +1,22 @@
+<resources>
+    <style name="CompactLabel">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1.12</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">8sp</item>
+        <item name="android:autoSizeMaxTextSize">12sp</item>
+        <item name="android:textColor">@color/widget_muted</item>
+    </style>
+    <style name="CompactNumber" parent="CompactLabel">
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">end|center_vertical</item>
+        <item name="android:fontFamily">@font/manrope_bold</item>
+        <item name="android:autoSizeMaxTextSize">14sp</item>
+        <item name="android:textColor">@color/widget_text</item>
+    </style>
+</resources>
