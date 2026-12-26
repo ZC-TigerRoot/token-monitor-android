@@ -10,5 +10,6 @@
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:textColor="@color/widget_muted" android:text="@string/widget_preview_cost"/>
     </LinearLayout>
-    <include layout="@layout/preview_quota" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"/>
+    <include layout="@layout/preview_ratio" android:layout_width="0dp" android:layout_weight="1"
+        android:layout_height="match_parent" android:layout_marginHorizontal="12dp" android:layout_marginVertical="10dp"/>
 </LinearLayout>
