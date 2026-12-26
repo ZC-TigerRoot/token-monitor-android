@@ -17,6 +17,9 @@ internal data class WidgetData(
     val observedAt: Long? = null,
     val quotaError: Boolean = false,
     val missingPin: Boolean = false,
+    val monthTokens: Long? = null,
+    val allTimeTokens: Long? = null,
+    val secondary: Window? = null,
 ) {
     companion object {
         fun from(saved: Saved, now: Long): WidgetData {
@@ -27,11 +30,15 @@ internal data class WidgetData(
             return WidgetData(
                 hasSources = saved.connections.isNotEmpty(),
                 tokens = hub?.today?.tokens, day = hub?.date.orEmpty(),
+                monthTokens = hub?.month?.tokens, allTimeTokens = hub?.allTime?.tokens,
                 cost = hub?.today?.let { cost(it.cost, it.unpriced, short = true) }.orEmpty(),
                 hubAt = saved.server?.snapshot?.fetchedAt,
                 hubError = !saved.server?.error.isNullOrEmpty(),
                 provider = read?.account?.title.orEmpty(),
                 window = item?.copy(detail = ""),
+                secondary = if (hub != null) null else read?.account?.windows?.firstOrNull {
+                    it != item && !it.elapsed(now) && it.metric != Metric.SPEND
+                }?.copy(detail = ""),
                 observedAt = read?.account?.updated ?: read?.connection?.snapshot?.fetchedAt,
                 quotaError = read?.cached == true,
                 missingPin = saved.pin != null && choice == null,
@@ -43,6 +50,22 @@ internal data class WidgetData(
         day.isEmpty() || day == now.localDate().toString() -> "今日 Token"
         else -> day.takeLast(5).replace('-', '/') + " Token"
     }
+
+    val usageOnly get() = tokens != null && window == null && !missingPin
+
+    fun compactLines(now: Long): List<Pair<String, String>> = buildList {
+        if (tokens != null) {
+            if (!usageOnly) add(usageTitle(now) to compact(tokens))
+            if (monthTokens != null && (usageOnly || allTimeTokens == null)) {
+                val month = if (day.take(7) == now.localDate().toString().take(7)) "本月" else day.take(7)
+                add("$month Token" to compact(monthTokens))
+            }
+            if (allTimeTokens != null) add("累计 Token" to compact(allTimeTokens))
+            if (!usageOnly && size < 2 && cost.isNotBlank() && cost != "—") add("估算费用" to cost)
+        } else secondary?.let { add(it.caption() to if (it.elapsed(now)) "待刷新" else it.headline(true)) }
+    }
+
+    fun syncTime(now: Long) = hubAt?.let { (if (hubError) "缓存 " else "同步 ") + it.clock(now) } ?: "点按查看"
 
     fun quotaMeta(now: Long): String = when {
         missingPin -> "请重新选择"

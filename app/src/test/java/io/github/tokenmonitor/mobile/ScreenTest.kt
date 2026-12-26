@@ -9,6 +9,9 @@ import io.github.tokenmonitor.mobile.data.Repository
 import io.github.tokenmonitor.mobile.data.Storage
 import io.github.tokenmonitor.mobile.model.*
 import io.github.tokenmonitor.mobile.network.Fetcher
+import io.github.tokenmonitor.mobile.network.Gateway
+import io.github.tokenmonitor.mobile.network.ChatGptOAuth
+import kotlinx.coroutines.CompletableDeferred
 import io.github.tokenmonitor.mobile.network.Problem
 import io.github.tokenmonitor.mobile.ui.MonitorApp
 import io.github.tokenmonitor.mobile.ui.MonitorTheme
@@ -164,5 +167,131 @@ class ScreenTest {
         assertTrue(memory.saved.connections.isEmpty())
         compose.onNodeWithContentDescription("返回").performClick()
         compose.onNodeWithText("连接同步服务器").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = "zh-rCN-w1180dp-h820dp-land-mdpi")
+    fun tabletHasIndependentColumnsAndMonitorRestoresTheWindow() {
+        start()
+        screen("tablet-welcome")
+        tap("先看离线演示")
+        compose.onNodeWithText("实时任务").assertIsDisplayed()
+        compose.onNodeWithText("额度概览").assertIsDisplayed()
+        val usage = compose.onNodeWithText("1,284,690").fetchSemanticsNode().boundsInRoot
+        assertTrue(compose.onNodeWithText("额度概览").fetchSemanticsNode().boundsInRoot.left > usage.right)
+        screen("tablet-overview")
+        tap("趋势")
+        compose.onNodeWithText("每日明细").assertIsDisplayed()
+        screen("tablet-history")
+        tap("额度")
+        compose.onNodeWithText("DeepSeek").assertIsDisplayed()
+        screen("tablet-quotas")
+        tap("设置")
+        screen("tablet-settings")
+        val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        val before = compose.activity.window.attributes.flags and flag
+        val orientation = compose.activity.requestedOrientation
+        tap("显示器模式")
+        compose.onNodeWithText("1,284,690").assertIsDisplayed()
+        compose.onNodeWithText("等待输入").assertIsDisplayed()
+        screen("tablet-monitor")
+        compose.onNodeWithContentDescription("切换显示额度").performClick()
+        compose.onNodeWithText("切换显示额度").assertIsDisplayed()
+        compose.onAllNodesWithText("Claude · 5 小时剩余").onLast().performClick()
+        compose.onNodeWithText("42%").assertIsDisplayed()
+        assertEquals(null, memory.saved.pin)
+        assertTrue(compose.activity.window.attributes.flags and flag != 0)
+        tap("累计")
+        compose.onNodeWithText(grouped(Examples.data(System.currentTimeMillis()).hub!!.allTime!!.tokens)).assertExists()
+        compose.onNodeWithContentDescription("退出显示器模式").performClick()
+        compose.onNodeWithText("桌面小组件").assertIsDisplayed()
+        assertEquals(before, compose.activity.window.attributes.flags and flag)
+        assertEquals(orientation, compose.activity.requestedOrientation)
+    }
+
+    @Test @Config(qualifiers = "zh-rCN-w720dp-h320dp-land-xhdpi")
+    fun landscapePhoneShowsMonitorAndCanExit() {
+        start(Examples.data(System.currentTimeMillis()))
+        compose.onNodeWithContentDescription("显示器模式").performClick()
+        compose.onNodeWithText("1,284,690").assertIsDisplayed()
+        compose.onNodeWithText("实时任务").assertIsDisplayed()
+        compose.onNodeWithText("73%").assertIsDisplayed()
+        screen("phone-monitor")
+        compose.onNodeWithContentDescription("退出显示器模式").performClick()
+        compose.onNodeWithText("概览").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = "zh-rCN-w800dp-h1200dp-port-mdpi")
+    fun portraitTabletWorksWithDirectAccountOnly() {
+        val onlyDirect = Examples.data(System.currentTimeMillis()).connections.last()
+        start(Saved(connections = listOf(onlyDirect)))
+        screen("tablet-direct")
+        compose.onNodeWithContentDescription("显示器模式").performClick()
+        compose.onNodeWithText("¥86.40").assertIsDisplayed()
+        compose.onNodeWithText("今日 Token").assertDoesNotExist()
+        screen("direct-monitor")
+    }
+
+    @Test fun oauthManualAndCodingPassAreDiscoverableWithoutNetwork() {
+        start()
+        tap("添加直查账户")
+        compose.onNode(hasText("Codex") and hasClickAction()).performClick()
+        compose.onNodeWithText("使用 ChatGPT 登录").assertIsDisplayed()
+        compose.onNodeWithText("ChatGPT 访问令牌").assertDoesNotExist()
+        tap("访问令牌")
+        compose.onNodeWithText("ChatGPT 访问令牌").assertIsDisplayed()
+        tap("ChatGPT OAuth")
+        compose.onNodeWithContentDescription("返回").performClick()
+        tap("添加直查账户")
+        tap("CodingPass")
+        compose.onNodeWithText("控制台 Cookie 请求头").assertIsDisplayed()
+    }
+
+    @Test fun foregroundSettingsPersistIndependently() {
+        start(Examples.data(System.currentTimeMillis()))
+        tap("设置")
+        compose.onNodeWithText("Hub 前台刷新").performScrollTo().performClick()
+        tap("5 秒")
+        compose.waitUntil(4000) { memory.saved.hubSeconds == 5 }
+        compose.onNodeWithText("直查前台刷新").performScrollTo().performClick()
+        tap("30 秒")
+        compose.waitUntil(4000) { memory.saved.directSeconds == 30 }
+        assertEquals(30, memory.saved.intervalMinutes)
+    }
+
+    @Test fun oauthEditorCanCancelThenLogInAndKeepTokensOutOfView() {
+        val release = CompletableDeferred<Unit>()
+        val fake = Fixtures {
+            when {
+                it.url.endsWith("/usercode") -> """{"user_code":"DEMO-3456","device_auth_id":"device-test"}"""
+                it.url.endsWith("/deviceauth/token") -> """{"authorization_code":"local-code","code_verifier":"demo-proof"}"""
+                it.url.endsWith("/oauth/token") -> """{"access_token":"synthetic-access","refresh_token":"synthetic-refresh"}"""
+                else -> """{"rate_limit":{"primary_window":{"used_percent":37,"limit_window_seconds":18000}}}"""
+            }
+        }
+        val gateway = object : Fetcher by Gateway(fake) {
+            override fun oauth() = ChatGptOAuth(fake, pause = { release.await() })
+        }
+        val repo = Repository(memory, gateway)
+        runBlocking { repo.load() }
+        compose.setContent { MonitorTheme { MonitorApp(repo) } }
+        tap("添加直查账户")
+        compose.onNode(hasText("Codex") and hasClickAction()).performClick()
+        tap("使用 ChatGPT 登录")
+        compose.onNodeWithText("DEMO-3456").assertIsDisplayed()
+        val secure = android.view.WindowManager.LayoutParams.FLAG_SECURE
+        assertTrue(compose.activity.window.attributes.flags and secure != 0)
+        tap("取消登录")
+        compose.onNodeWithText("DEMO-3456").assertDoesNotExist()
+        assertTrue(memory.saved.connections.isEmpty())
+        tap("使用 ChatGPT 登录")
+        compose.onNodeWithText("DEMO-3456").assertIsDisplayed()
+        release.complete(Unit)
+        compose.waitUntil(8000) { repo.ui.value.saved.connections.isNotEmpty() }
+        compose.waitUntil(8000) { compose.onAllNodesWithText("63%").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("DEMO-3456").assertDoesNotExist()
+        compose.onNodeWithText("synthetic-access", substring = true).assertDoesNotExist()
+        assertEquals("", repo.ui.value.saved.connections.single().source.refreshToken)
+        assertEquals("synthetic-refresh", memory.saved.connections.single().source.refreshToken)
+        assertEquals(0, compose.activity.window.attributes.flags and secure)
     }
 }

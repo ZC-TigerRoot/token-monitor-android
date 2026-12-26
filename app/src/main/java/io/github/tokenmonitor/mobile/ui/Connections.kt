@@ -83,6 +83,7 @@ internal fun SubHeader(title: String, close: () -> Unit) {
 private fun Service.credentialLabel(): String = when (this) {
     Service.HUB -> "Hub 共享密钥（Secret）"
     Service.CODEX -> "ChatGPT 访问令牌"
+    Service.CODINGPASS -> "控制台 Cookie 请求头"
     Service.CLAUDE -> "Claude OAuth 访问令牌"
     Service.NEW_API_ACCOUNT, Service.SUB2API -> "账户访问令牌"
     Service.NEW_API_TOKEN -> "模型调用密钥"
@@ -95,6 +96,7 @@ private fun Service.credentialLabel(): String = when (this) {
 private fun Service.guide(international: Boolean) = when (this) {
     Service.HUB -> "在电脑端打开多设备同步，填写同一 Hub 的地址和共享密钥。手机仅读取统计和历史，不会注册为采集设备。"
     Service.CODEX -> "使用本人已授权的 ChatGPT 访问令牌，可选填工作区 ID。普通 OpenAI API Key 不适用。令牌到期后需手动更新。"
+    Service.CODINGPASS -> "登录 codingpass.ai/app，从控制台请求复制 Cookie 值，可含 Cookie: 前缀。仅发送至 codingpass.ai，登录失效后需要更新。请勿使用模型 API Key 或分享 Cookie。"
     Service.CLAUDE -> "使用可读取用量的 Claude OAuth 访问令牌，普通 Anthropic API Key 不适用。令牌到期后需手动更新。"
     Service.GLM -> if (international) "使用 api.z.ai 的 API Key，查询编程套餐窗口和可用余额。" else "使用智谱开放平台的 API Key，查询编程套餐窗口和可用余额。"
     Service.GLM_TEAM -> "填写智谱国内站的团队 API Key、组织 ID 和项目 ID，读取对应项目的共享额度。"
@@ -117,6 +119,7 @@ private fun Service.guide(international: Boolean) = when (this) {
 
 private fun Service.destination(international: Boolean) = when (this) {
     Service.CODEX -> "chatgpt.com"
+    Service.CODINGPASS -> "codingpass.ai"
     Service.CLAUDE -> "api.anthropic.com"
     Service.DEEPSEEK -> "api.deepseek.com"
     Service.OPENROUTER -> "openrouter.ai"
@@ -136,7 +139,8 @@ private fun Service.destination(international: Boolean) = when (this) {
 
 @Composable
 internal fun ConnectionEditor(
-    initial: Source, editing: Boolean, close: () -> Unit, remove: suspend () -> Unit, save: suspend (Source) -> Unit,
+    initial: Source, editing: Boolean, session: EditorSession, authorize: (Source) -> Unit,
+    close: () -> Unit, remove: suspend () -> Unit, save: suspend (Source) -> Unit,
 ) {
     val activity = LocalActivity.current
     DisposableEffect(activity) {
@@ -151,6 +155,8 @@ internal fun ConnectionEditor(
     var form by remember(initial) { mutableStateOf(initial) }
     var divisor by remember(initial) { mutableStateOf(initial.mapping.divisor.toString()) }
     val service = initial.service
+    var oauth by remember(initial) { mutableStateOf(service == Service.CODEX && (!editing || initial.codexOAuth)) }
+    val keepOAuth = oauth && editing && initial.codexOAuth
     var waiting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var confirming by remember { mutableStateOf(false) }
@@ -171,6 +177,10 @@ internal fun ConnectionEditor(
     }
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 14.dp)) {
         SubHeader(if (editing) "编辑连接" else if (service.isHub) "连接同步服务器" else "添加直查账户", close)
+        if (session.pending) {
+            DeviceLogin(session)
+            return@Column
+        }
         Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 4.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             CardBody {
@@ -179,11 +189,25 @@ internal fun ConnectionEditor(
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text(if (service.isHub) "Token Monitor Hub" else service.title, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                        if (!service.hasUrl) Text(service.destination(form.international), fontSize = 12.sp, color = colors.onSurfaceVariant)
+                        if (!service.hasUrl) Text(if (oauth) "auth.openai.com · chatgpt.com" else service.destination(form.international),
+                            fontSize = 12.sp, color = colors.onSurfaceVariant)
                     }
                 }
-                Text(service.guide(form.international), fontSize = 13.sp, lineHeight = 21.sp,
+                Text(if (oauth) "通过 Codex 设备码在系统浏览器登录 ChatGPT，成功后自动续期。授权页可能显示 Codex，权限可能超过额度读取范围。本应用只查询用量，不会发起模型请求。"
+                    else service.guide(form.international), fontSize = 13.sp, lineHeight = 21.sp,
                     color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp))
+            }
+            if (service == Service.CODEX) {
+                Segments(listOf("ChatGPT OAuth", "访问令牌"), if (oauth) 0 else 1, Modifier.fillMaxWidth()) { index ->
+                    if (!waiting && oauth != (index == 0)) {
+                        oauth = index == 0
+                        error = ""
+                        session.cancel()
+                        form = initial.copy(name = form.name, codexOAuth = oauth,
+                            accountId = if (oauth == initial.codexOAuth) initial.accountId else "")
+                    }
+                }
+                if (keepOAuth) Secondary("重新登录 ChatGPT") { if (!waiting) authorize(form) }
             }
             if (service.isHub) {
                 Segments(listOf("密钥连接", "Worker 公开统计"), if (form.publicStats) 1 else 0, Modifier.fillMaxWidth()) {
@@ -199,7 +223,8 @@ internal fun ConnectionEditor(
             fun field(label: String, value: String, hint: String = "", type: KeyboardType = KeyboardType.Text, change: (String) -> Unit) {
                 OutlinedTextField(value, change, Modifier.fillMaxWidth(), label = { Text(label) },
                     placeholder = if (hint.isBlank()) null else { { Text(hint, fontSize = 13.sp) } },
-                    enabled = !waiting, singleLine = true, shape = panel,
+                    enabled = !waiting, singleLine = !(service == Service.CODINGPASS && type == KeyboardType.Password),
+                    maxLines = if (service == Service.CODINGPASS && type == KeyboardType.Password) 3 else 1, shape = panel,
                     visualTransformation = if (type == KeyboardType.Password) PasswordVisualTransformation() else VisualTransformation.None,
                     keyboardOptions = KeyboardOptions(keyboardType = type, autoCorrectEnabled = false))
             }
@@ -222,9 +247,10 @@ internal fun ConnectionEditor(
                     }
                 }
             }
-            if (!form.publicStats) {
+            if (!form.publicStats && !oauth) {
                 field(service.credentialLabel(), form.secret,
-                    if (editing && !initial.publicStats) "原连接留空沿用密钥" else "仅填写密钥，不含引号", KeyboardType.Password) {
+                    if (editing && !initial.publicStats && !initial.codexOAuth) "留空沿用原凭据" else if (service == Service.CODINGPASS)
+                        "名称=值; 名称=值" else "仅填写密钥，不含引号", KeyboardType.Password) {
                     form = form.copy(secret = it.take(16385))
                 }
             }
@@ -235,7 +261,7 @@ internal fun ConnectionEditor(
                 Service.DEVIN -> "组织 ID 或短名称"
                 else -> null
             }
-            if (accountField != null) {
+            if (accountField != null && !oauth) {
                 field(accountField, form.accountId, type = KeyboardType.Ascii) { form = form.copy(accountId = it.take(161)) }
             }
             if (service == Service.GLM_TEAM) {
@@ -265,10 +291,20 @@ internal fun ConnectionEditor(
                 Text(" 移除连接", color = colors.error)
             }
         }
-        if (error.isNotBlank()) Notice(error, Modifier.padding(top = 8.dp), warn = true)
-        Primary(if (waiting) "正在验证连接" else "验证并保存", Modifier.padding(vertical = 12.dp),
+        val issue = error.ifBlank { session.error }
+        if (issue.isNotBlank()) Notice(issue, Modifier.padding(top = 8.dp), warn = true)
+        Primary(when {
+            waiting -> "正在验证连接"
+            oauth && !keepOAuth -> "使用 ChatGPT 登录"
+            else -> "验证并保存"
+        }, Modifier.padding(vertical = 12.dp),
             waiting = waiting) {
-            submit { save(form.copy(mapping = form.mapping.copy(divisor = divisor.toDoubleOrNull() ?: 0.0))) }
+            if (oauth && !keepOAuth) {
+                error = ""
+                focus.clearFocus()
+                keyboard?.hide()
+                authorize(form)
+            } else submit { save(form.copy(mapping = form.mapping.copy(divisor = divisor.toDoubleOrNull() ?: 0.0))) }
         }
     }
     if (confirming) Confirm("移除此连接？", "会删除本机保存的密钥、缓存和每日额度记录，服务器与其他设备不受影响。",

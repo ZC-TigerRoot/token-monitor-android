@@ -2,6 +2,9 @@ Token Monitor Android is an independent companion to Javis603/token-monitor.
 Provider compatibility code, the Hub protocol and some tool artwork are adapted from
 https://github.com/Javis603/token-monitor at revision 3b2f86ce0143827fde93683bbb5ed8d81727efe7.
 Upstream copyright (c) 2026 Javis. See TokenMonitor-MIT.txt.
+CodingPass support and icon adapted from the CodingPass 0.1.0 plugin by
+ZC-TigerRoot, copyright (c) 2026. See CodingPass-MIT.txt.
+https://github.com/Javis603/token-monitor-plugins/tree/main/plugins/codingpass
 All product names, trademarks and logos belong to their respective owners.
 No provider, Xiaomi or the upstream project endorses this app.
 

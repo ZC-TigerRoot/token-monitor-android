@@ -24,18 +24,22 @@ import io.github.tokenmonitor.mobile.widget.Widgets
 import io.github.tokenmonitor.mobile.widget.WidgetSlot
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
+private enum class Frequency(val title: String) {
+    HUB("Hub 前台刷新"), DIRECT("直查前台刷新"), BACKGROUND("后台刷新")
+}
+
 @Composable
 internal fun Settings(
     data: Saved, now: Long, demo: Boolean, busy: Set<String>, hub: () -> Unit,
     edit: (Source) -> Unit, add: () -> Unit, refresh: (String?) -> Unit,
-    schedule: (Int) -> Unit, widgets: () -> Unit, exit: () -> Unit,
+    schedule: (Int) -> Unit, foreground: (Boolean, Int) -> Unit, monitor: () -> Unit,
+    widgets: () -> Unit, exit: () -> Unit,
 ) {
-    var showIntervals by remember { mutableStateOf(false) }
+    var frequency by remember { mutableStateOf<Frequency?>(null) }
     val intervals = linkedMapOf(0 to "仅手动与打开时", 15 to "15 分钟", 30 to "30 分钟", 60 to "1 小时", 180 to "3 小时")
     val context = LocalContext.current
     var license by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)
-        .padding(bottom = 26.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    AdaptivePanels(first = {
         if (demo) Notice("正在查看离线示例。退出演示后即可添加自己的服务器和账户。")
         Section("同步服务器")
         val server = data.server
@@ -51,14 +55,24 @@ internal fun Settings(
         val direct = data.connections.filterNot { it.source.service.isHub }
         direct.forEach { SourceItem(it, now, demo, busy, refresh, edit) }
         if (!demo) Secondary("添加直查账户", icon = R.drawable.ic_plus, onClick = add)
+    }, second = {
         Section("刷新与桌面")
         CardBody(padding = 4.dp) {
-            SettingRow(R.drawable.ic_clock, "后台刷新", intervals[data.intervalMinutes].orEmpty(),
-                enabled = !demo) { showIntervals = true }
+            SettingRow(R.drawable.ic_screen, "显示器模式", "全屏常亮", onClick = monitor)
             HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = colors.outlineVariant)
+            for (kind in Frequency.entries) {
+                val detail = when (kind) {
+                    Frequency.HUB -> intervalText(data.hubCadence)
+                    Frequency.DIRECT -> intervalText(data.directSeconds)
+                    Frequency.BACKGROUND -> intervals[data.intervalMinutes].orEmpty()
+                }
+                SettingRow(if (kind == Frequency.BACKGROUND) R.drawable.ic_clock else R.drawable.ic_refresh,
+                    kind.title, detail, enabled = !demo) { frequency = kind }
+                HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = colors.outlineVariant)
+            }
             SettingRow(R.drawable.ic_grid, "桌面小组件", "2×2 · 4×2", onClick = widgets)
         }
-        Text("系统可能因省电策略延迟后台更新。打开应用时会检查超过 5 分钟的数据，也可随时点按刷新。",
+        Text("显示器模式使用前台设置。私有 Hub 推送断开后，每 5 秒查询一次。高频刷新会增加耗电和流量。后台最快 15 分钟，受系统省电策略影响。",
             fontSize = 12.sp, lineHeight = 19.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
         Section("关于")
         CardBody {
@@ -70,24 +84,36 @@ internal fun Settings(
             TextButton(onClick = { license = true }, contentPadding = PaddingValues(horizontal = 0.dp)) { Text("开源说明") }
         }
         if (demo) Primary("退出演示并连接", onClick = exit)
-    }
-    if (showIntervals) {
-        AlertDialog(onDismissRequest = { showIntervals = false }, title = { Text("后台刷新间隔") },
+    })
+    frequency?.let { kind ->
+        val choices = when (kind) {
+            Frequency.HUB -> hubIntervals.filterNot { it == HUB_PUSH && data.server?.source?.publicStats == true }.associateWith(::intervalText)
+            Frequency.DIRECT -> directIntervals.associateWith(::intervalText)
+            Frequency.BACKGROUND -> intervals
+        }
+        val selected = when (kind) {
+            Frequency.HUB -> data.hubCadence
+            Frequency.DIRECT -> data.directSeconds
+            Frequency.BACKGROUND -> data.intervalMinutes
+        }
+        AlertDialog(onDismissRequest = { frequency = null }, title = { Text(kind.title) },
             containerColor = colors.surface, text = {
-                Column {
-                    intervals.forEach { (minutes, label) ->
-                        Row(Modifier.fillMaxWidth().clip(panel).clickable { showIntervals = false; schedule(minutes) },
-                            verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(minutes == data.intervalMinutes, onClick = { showIntervals = false; schedule(minutes) })
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    choices.forEach { (value, label) ->
+                        Row(Modifier.fillMaxWidth().clip(panel).clickable {
+                            frequency = null
+                            if (kind == Frequency.BACKGROUND) schedule(value) else foreground(kind == Frequency.HUB, value)
+                        }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(value == selected, onClick = null, modifier = Modifier.padding(horizontal = 12.dp))
                             Text(label)
                         }
                     }
                 }
-            }, confirmButton = { TextButton(onClick = { showIntervals = false }) { Text("关闭") } })
+            }, confirmButton = { TextButton(onClick = { frequency = null }) { Text("关闭") } })
     }
     if (license) {
         val notice = remember {
-            listOf("NOTICE.txt", "TokenMonitor-MIT.txt", "Manrope-OFL.txt", "Apache-2.0.txt").joinToString("\n\n") {
+            listOf("NOTICE.txt", "TokenMonitor-MIT.txt", "CodingPass-MIT.txt", "Manrope-OFL.txt", "Apache-2.0.txt").joinToString("\n\n") {
                 context.assets.open("licenses/$it").bufferedReader().use { reader -> reader.readText() }
             }
         }
@@ -109,6 +135,7 @@ private fun SourceItem(connection: Connection, now: Long, demo: Boolean, busy: S
         source.url.toHttpUrlOrNull()?.host,
         when {
             source.publicStats -> "公开统计"
+            source.codexOAuth -> "ChatGPT OAuth"
             source.service.hasRegion -> if (source.international) "国际站" else "国内站"
             source.name.isNotBlank() && !source.service.isHub -> source.service.title
             else -> null
@@ -167,8 +194,7 @@ internal fun WidgetSettings(data: Saved, now: Long, demo: Boolean, startId: Int,
     var fallback by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
         SubHeader("桌面小组件", onBack)
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 5.dp)
-            .padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        AdaptivePanels(first = {
             Text("桌面会显示用量与余额。可为每个组件单独选账户，点桌面组件上的服务名称即可修改。",
                 fontSize = 14.sp, color = colors.onSurfaceVariant, lineHeight = 22.sp)
             if (installed.isNotEmpty()) {
@@ -193,11 +219,13 @@ internal fun WidgetSettings(data: Saved, now: Long, demo: Boolean, startId: Int,
             }
             if (!demo && slot == null) Secondary("添加 4×2 用量总览", icon = R.drawable.ic_plus) { fallback = !Widgets.pin(context, true) }
             if (slot?.wide != true) Row(verticalAlignment = Alignment.CenterVertically) {
-                CardBody(Modifier.weight(1f)) { QuotaPreview(widget, now, Modifier.fillMaxWidth()) }
+                CardBody(Modifier.weight(1f), padding = 12.dp) {
+                    QuotaPreview(widget, now, Modifier.fillMaxWidth(), compact = true)
+                }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1.1f)) {
-                    Text("2×2 剩余额度", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text("不连接 Hub 也可以使用", color = colors.onSurfaceVariant, fontSize = 12.sp, lineHeight = 19.sp)
+                    Text("2×2 额度与用量", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("连接 Hub 显示今日和累计 Token，也可单独看额度。", color = colors.onSurfaceVariant, fontSize = 12.sp, lineHeight = 19.sp)
                     if (!demo && slot == null) TextButton(onClick = { fallback = !Widgets.pin(context, false) }, contentPadding = PaddingValues(0.dp)) {
                         Glyph(R.drawable.ic_plus, size = 16.dp, tint = colors.primary)
                         Text(" 添加到桌面")
@@ -206,6 +234,7 @@ internal fun WidgetSettings(data: Saved, now: Long, demo: Boolean, startId: Int,
             }
             if (demo) Notice("这是示例。连接自己的账户后即可添加到桌面。")
             if (fallback) Notice("当前桌面不支持应用内添加，请长按桌面空白处，从小组件列表选择 Token Monitor。")
+        }, second = {
             Section(slot?.let { "${it.label} 显示的额度" } ?: "默认显示的额度")
             if (widget.missingPin) Notice("所选额度暂不可用，请重新选择或等待下次刷新。", warn = true)
             CardBody(padding = 6.dp) {
@@ -227,21 +256,31 @@ internal fun WidgetSettings(data: Saved, now: Long, demo: Boolean, startId: Int,
                 color = colors.onSurfaceVariant, fontSize = 13.sp, lineHeight = 21.sp)
             Text("若后台更新延迟，可在系统设置中允许本应用后台运行。点按卡片打开应用，点刷新图标可请求更新。",
                 color = colors.onSurfaceVariant, fontSize = 13.sp, lineHeight = 21.sp)
-        }
+        })
     }
 }
 
 @Composable
-private fun QuotaPreview(widget: WidgetData, now: Long, modifier: Modifier) {
+private fun QuotaPreview(widget: WidgetData, now: Long, modifier: Modifier, compact: Boolean = false) {
+    val usageOnly = compact && widget.usageOnly
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(widget.provider.ifBlank { "剩余额度" }, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+        Text(if (usageOnly) widget.usageTitle(now) else widget.provider.ifBlank { "剩余额度" }, fontSize = 13.sp, fontWeight = FontWeight.Bold,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(widget.window?.takeUnless { it.elapsed(now) }?.headline(true) ?: "—", fontSize = 24.sp, fontFamily = digits,
+        Text(if (usageOnly) compact(requireNotNull(widget.tokens)) else widget.window?.takeUnless { it.elapsed(now) }?.headline(true) ?: "—", fontSize = 24.sp, fontFamily = digits,
             fontWeight = FontWeight.Bold, color = colors.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         val window = widget.window
         window?.meterValue?.takeIf { window.meter && !window.elapsed(now) }?.let { Meter(it, colors.primary, 5.dp) }
-        Text(window?.caption() ?: "暂无额度", fontSize = 11.sp, color = colors.onSurfaceVariant)
-        Text(widget.quotaMeta(now), fontSize = 10.sp, color = colors.onSurfaceVariant, maxLines = 1)
+        Text(if (usageOnly) "估算 ${widget.cost}" else window?.caption() ?: "暂无额度", fontSize = 11.sp, color = colors.onSurfaceVariant)
+        Text(if (usageOnly) widget.syncTime(now) else widget.quotaMeta(now), fontSize = 10.sp, color = colors.onSurfaceVariant, maxLines = 1)
+        if (compact) {
+            val lines = widget.compactLines(now)
+            if (lines.isNotEmpty()) HorizontalDivider(color = colors.outlineVariant)
+            for ((label, value) in lines) Row(Modifier.fillMaxWidth()) {
+                Text(label, fontSize = 10.sp, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f), maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+                Text(value, fontSize = 11.sp, fontFamily = digits, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+        }
     }
 }
 

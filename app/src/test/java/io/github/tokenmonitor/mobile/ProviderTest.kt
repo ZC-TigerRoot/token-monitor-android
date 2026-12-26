@@ -9,9 +9,16 @@ import java.io.InputStream
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 
-internal data class Query(val url: String, val headers: Map<String, String>)
+internal data class Query(val url: String, val headers: Map<String, String>, val body: String? = null, val type: String = "")
 internal class Fixtures(private val reply: (Query) -> String) : Transport {
     val calls = CopyOnWriteArrayList<Query>()
+    override fun <T : Any> events(url: String, headers: Map<String, String>, decode: (InputStream) -> T) =
+        kotlinx.coroutines.flow.emptyFlow<T>()
+    override suspend fun post(url: String, body: String, headers: Map<String, String>, contentType: String): kotlinx.serialization.json.JsonObject {
+        val query = Query(url, headers, body, contentType)
+        calls += query
+        return reply(query).byteInputStream().use { parse(it) }
+    }
     override suspend fun <T> get(url: String, headers: Map<String, String>, maxBytes: Long, read: (InputStream) -> T): T {
         val query = Query(url, headers)
         calls += query

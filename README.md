@@ -8,6 +8,8 @@
 
 **[安装、连接与澎湃 OS 桌面使用说明](USER_GUIDE.md)**　·　[接口与数据口径](docs/INTERFACES.md)　·　[构建与验证](docs/BUILD.md)
 
+![横屏显示器模式，使用离线演示数据](docs/images/monitor.png)
+
 | 概览 | 用量趋势 | 额度 |
 | --- | --- | --- |
 | ![概览，离线示例](docs/images/overview.png) | ![趋势，离线示例](docs/images/history.png) | ![额度，离线示例](docs/images/quotas.png) |
@@ -18,16 +20,20 @@
 
 - 读取 Hub 的今日、本月、累计 Token 和估算费用。按工具、模型或设备查看明细。
 - 每日趋势支持 7 天或 30 天分页、Token 与费用切换和单日详情。保留可用的历史记录及缺价标记。
-- 展示 Hub 已同步的多账户额度和余额。20 种手机直查配置覆盖 Codex、Claude、DeepSeek、OpenRouter、Kimi Code、GLM、GLM Team、Devin 等服务及第三方站点。
+- 展示 Hub 已同步的多账户额度和余额。21 种直查配置包括 ChatGPT / Codex 设备码 OAuth、CodingPass 套餐与按量钱包、Claude、DeepSeek、OpenRouter、GLM Team 等。
+- 私有 Hub 支持实时推送，分别标示运行中、等待输入和最近活跃的会话。会话标题只留在内存中，公开统计不显示任务。
+- 概览右上角可进入横屏显示器模式，保持屏幕常亮，切换统计周期和额度。平板按可用宽度显示侧边导航、双栏和账户网格。
 - 为具有稳定标识的账户保留近 14 天每天最后一次有效额度记录。记录与服务商报告的实际消费分开显示。
-- 支持 2×2 额度、4×2 用量与额度小组件、浅色与深色模式、单独选择各组件的账户及窗口。
-- 支持离线缓存、手动刷新和可选的后台刷新。连接、缓存及小组件摘要由 Android Keystore 管理的密钥在本机加密。
+- 2×2 同时显示额度、今日和累计 Token。4×2 还可查看估算费用。支持浅色与深色模式、单独选择各组件的账户及窗口。
+- 支持离线缓存、手动刷新，分别设置 Hub 和直查的前台刷新间隔，另可设置后台刷新。连接、缓存及小组件摘要由 Android Keystore 管理的密钥在本机加密。
+
+![平板双栏概览](docs/images/tablet.png)
 
 ## 桌面小组件
 
-通过应用设置或启动器的小组件列表添加。点击卡片上的服务名称，为这张卡片单独选择账户和额度窗口。下图为安卓模拟器连接测试 Hub 后的实际桌面，使用合成数据。不同桌面会根据网格分配空间。
+通过应用设置或启动器的小组件列表添加。点击卡片上的服务名称，为这张卡片单独选择账户和额度窗口。下图为示例数据的 RemoteViews 渲染，实际尺寸由启动器分配。
 
-<img src="docs/images/desktop.png" width="300" alt="两张卡片分别显示 Codex 和 Claude 的测试额度">
+<img src="docs/images/widget-2x2.png" width="160" alt="2×2 额度与用量"> <img src="docs/images/widget-4x2.png" width="344" alt="4×2 今日用量、估算费用和额度">
 
 ## 项目结构
 
@@ -55,4 +61,6 @@
 
 协议和直查逻辑参考上游 [3b2f86c](https://github.com/Javis603/token-monitor/tree/3b2f86ce0143827fde93683bbb5ed8d81727efe7)。部分工具图标沿用上游资源。本项目为独立配套客户端，未获得上游、服务商或小米的官方认证。
 
-项目保留 MIT 许可，详见 [LICENSE](LICENSE)、[上游版权声明](licenses/TokenMonitor-MIT.txt)、[Manrope 字体许可](licenses/Manrope-OFL.txt) 和 [第三方说明](licenses/NOTICE.txt)。
+CodingPass 查询与图标适配自 ZC-TigerRoot 的 CodingPass 0.1.0 插件。设备码流程参考 [Codex 登录实现](https://github.com/openai/codex/blob/main/codex-rs/login/src/device_code_auth.rs)，服务端可用性取决于账号和工作区设置。
+
+项目保留 MIT 许可，详见 [LICENSE](LICENSE)、[上游版权声明](licenses/TokenMonitor-MIT.txt)、[CodingPass 许可](licenses/CodingPass-MIT.txt)、[Manrope 字体许可](licenses/Manrope-OFL.txt) 和 [第三方说明](licenses/NOTICE.txt)。

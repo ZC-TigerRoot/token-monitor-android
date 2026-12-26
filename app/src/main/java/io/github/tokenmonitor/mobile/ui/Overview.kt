@@ -28,18 +28,24 @@ import kotlin.math.min
 
 @Composable
 internal fun Welcome(connect: () -> Unit, direct: () -> Unit, sample: () -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 22.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Image(painterResource(R.drawable.brand), null, Modifier.size(42.dp))
-            Spacer(Modifier.width(12.dp))
-            Text("Token Monitor", fontFamily = digits, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.6).sp)
+    @Composable
+    fun Intro() {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.brand), null, Modifier.size(42.dp))
+                Spacer(Modifier.width(12.dp))
+                Text("Token Monitor", fontFamily = digits, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.6).sp)
+            }
+            Spacer(Modifier.height(32.dp))
+            Text("随时查看用量和额度", fontSize = 28.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold,
+                letterSpacing = (-.8).sp)
+            Text("从已有的 Hub 同步每日用量，或直接查询服务商的剩余额度。两种方式可以一起使用。",
+                fontSize = 15.sp, color = colors.onSurfaceVariant, lineHeight = 24.sp, modifier = Modifier.padding(top = 10.dp))
+            Spacer(Modifier.height(24.dp))
         }
-        Spacer(Modifier.height(32.dp))
-        Text("随时查看用量和额度", fontSize = 28.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold,
-            letterSpacing = (-.8).sp)
-        Text("从已有的 Hub 同步每日用量，或直接查询服务商的剩余额度。两种方式可以一起使用。",
-            fontSize = 15.sp, color = colors.onSurfaceVariant, lineHeight = 24.sp, modifier = Modifier.padding(top = 10.dp))
-        Spacer(Modifier.height(24.dp))
+    }
+    @Composable
+    fun Example() {
         val today = remember { LocalDate.now() }
         Column(Modifier.fillMaxWidth().heroSurface().padding(20.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -63,6 +69,9 @@ internal fun Welcome(connect: () -> Unit, direct: () -> Unit, sample: () -> Unit
                 Text("73%", fontFamily = digits, color = mint, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             }
         }
+    }
+    @Composable
+    fun ColumnScope.Actions() {
         Spacer(Modifier.height(26.dp))
         Primary("连接同步服务器", icon = R.drawable.ic_cloud, onClick = connect)
         Spacer(Modifier.height(12.dp))
@@ -79,6 +88,21 @@ internal fun Welcome(connect: () -> Unit, direct: () -> Unit, sample: () -> Unit
             Text("凭据在本机加密保存", fontSize = 12.sp, color = colors.onSurfaceVariant)
         }
     }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 700.dp
+        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp),
+            contentAlignment = if (wide) Alignment.Center else Alignment.TopCenter) {
+            if (wide) {
+                Row(Modifier.widthIn(max = 1060.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(36.dp)) {
+                    Box(Modifier.weight(1f)) { Example() }
+                    Column(Modifier.weight(1f)) { Intro(); Actions() }
+                }
+            } else {
+                Column(Modifier.widthIn(max = 520.dp).fillMaxWidth()) { Intro(); Example(); Actions() }
+            }
+        }
+    }
 }
 
 @Composable
@@ -87,19 +111,23 @@ internal fun Overview(data: Saved, now: Long, demo: Boolean, connect: () -> Unit
     val hub = data.hub
     val server = data.server
     val readings = data.readings
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)
-        .padding(top = 6.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    AdaptivePanels(first = {
         if (server != null && server.error.isNotBlank())
             Notice("Hub 未更新，以下为缓存。${server.error}", warn = true)
         if (hub != null) {
             val usage = listOf(hub.today, hub.month, hub.allTime)[period]
             if (hub.date != now.localDate().toString()) Notice("Hub 统计日期为 ${hub.date}，请检查时区或刷新数据", warn = true)
             if (hub.mixedDates) Notice("设备的统计日期不同，汇总用量按手机日期展示。")
-            Hero(hub, period, usage, { period = it }) { page(Page.HISTORY) }
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                Hero(hub, period, usage, maxWidth >= 440.dp, { period = it }) { page(Page.HISTORY) }
+            }
+            TaskPanel(data, now)
         } else {
             val selection = data.selected(now)
             if (selection != null) DirectHero(selection, now) { page(Page.QUOTA) }
+            else Empty(R.drawable.ic_wallet, "暂无可用窗口", "查看账户信息或重新选择要显示的额度。", "查看额度") { page(Page.QUOTA) }
         }
+    }, second = {
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("额度概览", fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             TextButton(onClick = { page(Page.QUOTA) }, contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp),
@@ -132,7 +160,7 @@ internal fun Overview(data: Saved, now: Long, demo: Boolean, connect: () -> Unit
             Spacer(Modifier.height(4.dp))
             Empty(R.drawable.ic_cloud, "查看每日 Token 和费用", "连接电脑正在使用的 Hub，汇总不同设备的用量。直查账户会保留在手机上。", "连接同步服务器", connect)
         }
-    }
+    })
 }
 
 private fun Modifier.heroSurface() = clip(RoundedCornerShape(26.dp))
@@ -144,7 +172,7 @@ private fun Modifier.heroSurface() = clip(RoundedCornerShape(26.dp))
     }
 
 @Composable
-private fun Hero(hub: HubUsage, period: Int, usage: Usage?, select: (Int) -> Unit, trends: () -> Unit) {
+private fun Hero(hub: HubUsage, period: Int, usage: Usage?, roomy: Boolean, select: (Int) -> Unit, trends: () -> Unit) {
     Column(Modifier.fillMaxWidth().heroSurface().padding(horizontal = 19.dp, vertical = 17.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Token 用量", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color(0xFFC7E9DE),
@@ -162,6 +190,7 @@ private fun Hero(hub: HubUsage, period: Int, usage: Usage?, select: (Int) -> Uni
         Spacer(Modifier.height(5.dp))
         val tokenText = usage?.let { grouped(it.tokens) } ?: "—"
         Text(tokenText, color = white, fontSize = when {
+            roomy && tokenText.length <= 11 -> 54.sp
             tokenText.length <= 10 -> 39.sp
             tokenText.length <= 13 -> 32.sp
             else -> 24.sp
@@ -187,7 +216,19 @@ private fun Hero(hub: HubUsage, period: Int, usage: Usage?, select: (Int) -> Uni
             Spacer(Modifier.height(12.dp))
             Column(Modifier.fillMaxWidth().clickable(onClickLabel = "查看每日趋势", onClick = trends)) {
                 if (period != 0) Text("近 7 日 Token", fontSize = 11.sp, color = mint)
-                Sparkline(week, end)
+                Sparkline(week, end, Modifier.height(if (roomy) 96.dp else 60.dp))
+            }
+        }
+        if (roomy && usage != null && (usage.output != null || usage.cacheRead != null)) {
+            HorizontalDivider(Modifier.padding(vertical = 16.dp), color = white.copy(.14f))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                for ((label, value) in listOf("输出 Token" to usage.output, "缓存读取" to usage.cacheRead)) {
+                    if (value != null) Column(Modifier.weight(1f)) {
+                        Text(label, color = Color(0xFFB5D8CD), fontSize = 12.sp)
+                        Text(grouped(value), color = white, fontFamily = digits, fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }
         }
         if ((usage?.unpriced ?: 0) > 0) {
@@ -216,9 +257,9 @@ private fun DirectHero(choice: Choice, now: Long, open: () -> Unit) {
 }
 
 @Composable
-private fun Sparkline(samples: List<Long?>, end: LocalDate, showDates: Boolean = true) {
+internal fun Sparkline(samples: List<Long?>, end: LocalDate, modifier: Modifier = Modifier, showDates: Boolean = true) {
     val peak = samples.filterNotNull().maxOrNull()?.coerceAtLeast(1) ?: 1
-    Canvas(Modifier.fillMaxWidth().height(if (showDates) 60.dp else 52.dp)
+    Canvas(modifier.fillMaxWidth().defaultMinSize(minHeight = if (showDates) 60.dp else 52.dp)
         .semantics { contentDescription = "近七日 Token 趋势" }) {
         val inset = 6.dp.toPx()
         val step = (size.width - 2 * inset) / (samples.lastIndex.coerceAtLeast(1))

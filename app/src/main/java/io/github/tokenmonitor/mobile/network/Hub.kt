@@ -7,19 +7,36 @@ import kotlinx.serialization.json.JsonObject
 import java.io.InputStream
 import java.time.LocalDate
 
-// The decoder skips sessions, projects, account secrets and unrelated settings at the stream boundary.
+// Decode session details only for today. Historical session maps and projects can be very large.
 // Only the aggregate counters are authoritative, even when devices[] reports the same readings.
 @Serializable
+private class WireEvent(val type: String, val stats: WireStats)
+
+@Serializable
 private data class WireStats(
-    val periods: Map<String, WirePeriod> = emptyMap(),
+    val periods: WirePeriods = WirePeriods(),
     val limits: JsonObject? = null,
     val historyPreview: WireHistory? = null,
     val historyRevision: String = "",
     val devices: List<WireDevice> = emptyList(),
+    val sessionDetailsOmitted: JsonElement? = null,
 )
 
 @Serializable
-private data class WirePeriod(
+private class WirePeriods(
+    val today: WireToday? = null,
+    val month: WirePeriod? = null,
+    val allTime: WirePeriod? = null,
+)
+
+@Serializable
+private class WireToday : WirePeriod() {
+    val sessions: JsonElement? = null
+    val sessionActivity: JsonElement? = null
+}
+
+@Serializable
+private open class WirePeriod(
     val totalTokens: JsonElement? = null,
     val costUsd: JsonElement? = null,
     val outputTokens: JsonElement? = null,
@@ -51,7 +68,7 @@ private data class WireDevice(
     val stale: Boolean = false,
     val updatedAt: String = "",
     val periodWindows: JsonObject? = null,
-    val periods: Map<String, WireDeviceTotal> = emptyMap(),
+    val periods: WirePeriods = WirePeriods(),
 ) {
     fun currentDay(now: Long): String? {
         val day = periodWindows?.child("today") ?: return null
@@ -66,15 +83,35 @@ private data class WireDevice(
         return Device(
             name, osName.ifBlank { platform }.take(48), stale,
             runCatching { java.time.Instant.parse(updatedAt).toEpochMilli() }.getOrNull(),
-            periods.mapNotNull { (key, value) ->
-                key to Breakdown(name, value.totalTokens.count() ?: return@mapNotNull null, value.costUsd.number())
+            listOf("today" to periods.today, "month" to periods.month, "allTime" to periods.allTime).mapNotNull { (key, value) ->
+                key to Breakdown(name, value?.totalTokens.count() ?: return@mapNotNull null, value?.costUsd.number())
             }.toMap(),
         )
     }
 }
 
-@Serializable
-private data class WireDeviceTotal(val totalTokens: JsonElement? = null, val costUsd: JsonElement? = null)
+private fun WireStats.tasks(now: Long): List<LiveTask>? {
+    val found = mutableListOf<LiveTask>()
+    val devicesBySession = mutableSetOf<String>()
+    var reported = false
+    fun collect(period: WireToday?, device: WireDevice?) {
+        val sessions = period?.sessions.obj() ?: return
+        reported = true
+        val activity = period?.sessionActivity.obj()
+        for ((key, value) in sessions) {
+            if (device != null) devicesBySession += key
+            else if (key in devicesBySession) continue
+            if (device?.stale == true) continue
+            val row = value.obj() ?: continue
+            val host = device?.hostname?.ifBlank { device.deviceId }.orEmpty()
+            taskFromSession(row, activity?.get(key).obj(), host, now)?.let(found::add)
+        }
+    }
+    // The same session occurs in aggregate and device rows. Prefer the latter for its hostname.
+    devices.forEach { collect(it.periods.today, it) }
+    if (devices.isEmpty() || devices.any { !it.stale }) collect(periods.today, null)
+    return if (!reported) null else found.sortedWith(compareBy<LiveTask> { it.status }.thenByDescending { it.observedAt })
+}
 
 private fun breakdown(values: JsonObject?, costs: JsonObject? = null): List<Breakdown> =
     values.orEmpty().mapNotNull { (label, amount) ->
@@ -116,16 +153,25 @@ private data class WireDay(
 }
 
 internal object Hub {
-    fun stats(input: InputStream, source: Source, now: Long): Snapshot {
-        val stats = parse<WireStats>(input)
-        val today = stats.periods["today"]?.usage() ?: throw Problem("返回内容缺少今日用量，请确认这是 Token Monitor Hub")
+    fun event(input: InputStream, source: Source, now: Long): Snapshot {
+        val event = parse<WireEvent>(input)
+        if (event.type != "stats") throw Problem("Hub 推送类型不兼容")
+        return stats(event.stats, source, now)
+    }
+
+    fun stats(input: InputStream, source: Source, now: Long) = stats(parse<WireStats>(input), source, now)
+
+    private fun stats(stats: WireStats, source: Source, now: Long): Snapshot {
+        val today = stats.periods.today?.usage() ?: throw Problem("返回内容缺少今日用量，请确认这是 Token Monitor Hub")
         val dates = if (source.publicStats) emptyList() else stats.devices.mapNotNull { it.currentDay(now) }.distinct()
         val hub = HubUsage(
-            today, stats.periods["month"]?.usage(), stats.periods["allTime"]?.usage(),
+            today, stats.periods.month?.usage(), stats.periods.allTime?.usage(),
             if (source.publicStats) emptyList() else stats.devices.map { it.toDevice() },
             stats.historyPreview?.days().orEmpty(), stats.historyRevision.take(100),
             date = dates.singleOrNull() ?: now.localDate().toString(),
             mixedDates = dates.size > 1,
+            tasks = if (source.publicStats) null else stats.tasks(now),
+            omittedSessions = if (source.publicStats) 0 else stats.sessionDetailsOmitted.obj()?.get("today").count() ?: 0,
         )
         val accounts = stats.limits?.rows("providers").orEmpty().mapIndexedNotNull { index, item ->
             parseProvider(item, source, index)
@@ -137,7 +183,8 @@ internal object Hub {
     }
 
     private fun parseProvider(item: JsonObject, source: Source, index: Int): Account? {
-        val provider = item.text("provider").ifBlank { return null }
+        val id = item.text("provider").ifBlank { return null }
+        val provider = if (id == "plugin:codingpass:plan") "codingpass" else id
         val status = item.text("status").ifBlank { "ok" }
         val balance = item.child("balance")
         val currency = balance?.text("currency").orEmpty()
@@ -184,7 +231,7 @@ internal object Hub {
         val plan = if (source.publicStats) "" else item.text("planLabel", "accountLabel").takeUnless { it == label }.orEmpty()
         val key = if (source.publicStats) "" else item.text("accountKey")
         return Account(
-            id = "${source.id}/$provider/${key.ifBlank { "anonymous-$index" }}",
+            id = "${source.id}/$id/${key.ifBlank { "anonymous-$index" }}",
             identified = key.isNotEmpty(),
             provider = provider, title = title, label = label, plan = plan, windows = windows, spend = spend,
             status = status, stale = item.flag("stale") == true, updated = item.time("updatedAt"),
@@ -197,12 +244,19 @@ internal object Hub {
         return wire.days()
     }
 
-    suspend fun fetch(http: Transport, source: Source, old: HubUsage?, now: Long): Snapshot {
+    suspend fun fetch(http: Transport, source: Source, old: HubUsage?, now: Long, foreground: Boolean = false): Snapshot {
         val headers = if (source.publicStats) emptyMap() else mapOf("Authorization" to "Bearer ${source.secret}")
         val path = if (source.publicStats) "/api/public/stats" else "/api/stats"
         val result = http.get(source.baseUrl + path, headers, 32L * 1024 * 1024) { stats(it, source, now) }
         val usage = requireNotNull(result.hub)
         if (source.publicStats) return result
+        // Fast dashboard polls need today's counters and activity, not another full history download.
+        // Keep the revision of the cached history so the next full refresh can detect a change.
+        if (foreground && old != null && old.date == usage.date && old.historyFetchedAt > 0 &&
+            now - old.historyFetchedAt in 0 until 300_000L) {
+            return result.copy(hub = usage.copy(days = old.days, historyFetchedAt = old.historyFetchedAt,
+                historyRevision = old.historyRevision, historyWarning = old.historyWarning))
+        }
         // The upstream revision fingerprints the complete history, not only the 30-day preview.
         if (old != null && usage.historyRevision.isNotBlank() && usage.historyRevision == old.historyRevision &&
             old.historyFetchedAt > 0 && old.historyWarning.isEmpty() && now - old.historyFetchedAt in 0..86_400_000L) {

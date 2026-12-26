@@ -30,7 +30,11 @@ object Examples {
                 })
         }
         val usage = HubUsage(days.first().usage, period(month, month * 8.74 / recent.first()),
-            period(periods.getValue("allTime"), 307.56), devices, days, date = today.toString())
+            period(periods.getValue("allTime"), 307.56), devices, days, date = today.toString(),
+            tasks = listOf(
+                LiveTask("codex", "优化首页加载速度", "gpt-5.4", "MacBook Pro", 68_250, TaskStatus.RUNNING, now, Long.MAX_VALUE),
+                LiveTask("claude", "整理接口测试用例", "claude-sonnet-4-6", "Studio", 24_196, TaskStatus.WAITING, now, Long.MAX_VALUE),
+            ))
         fun inMinutes(minutes: Int) = now + minutes * 60_000L
         val accounts = listOf(
             Account("example/codex", "codex", "Codex", plan = "Plus", updated = now, windows = listOf(

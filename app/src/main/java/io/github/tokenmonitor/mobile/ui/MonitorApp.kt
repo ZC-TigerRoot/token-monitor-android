@@ -22,7 +22,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.tokenmonitor.mobile.R
 import io.github.tokenmonitor.mobile.data.Repository
 import io.github.tokenmonitor.mobile.model.*
@@ -32,6 +36,7 @@ import io.github.tokenmonitor.mobile.widget.Widgets
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
 
 internal enum class Page(val title: String, val icon: Int) {
     HOME("概览", R.drawable.ic_home), HISTORY("趋势", R.drawable.ic_trend),
@@ -44,24 +49,48 @@ internal fun MonitorApp(repo: Repository, route: Launch = Launch()) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val snack = remember { SnackbarHostState() }
+    var monitor by rememberSaveable { mutableStateOf(false) }
     var page by rememberSaveable { mutableStateOf(Page.HOME) }
     var demoRequested by rememberSaveable { mutableStateOf(false) }
     val demo = demoRequested && state.saved.connections.isEmpty()
     val sample = remember(demo) { if (demo) Examples.data(System.currentTimeMillis()) else null }
     val data = sample ?: state.saved
-    var draft by remember { mutableStateOf<Source?>(null) }
+    val session: EditorSession = viewModel()
+    var draft by session.draft
     var choose by remember { mutableStateOf(false) }
     var widgets by rememberSaveable { mutableStateOf(false) }
     var widgetId by rememberSaveable { mutableIntStateOf(0) }
     var confirmReset by remember { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val busy = state.busy.isNotEmpty()
-    LaunchedEffect(Unit) {
-        repo.load()
-        while (true) { now = System.currentTimeMillis(); delay(30_000) }
+    LaunchedEffect(repo) { repo.load() }
+    val owner = LocalLifecycleOwner.current
+    val sync = state.ready && !state.locked && !demo && draft == null && data.connections.any {
+        if (it.source.service.isHub) data.hubCadence != 0 else data.directSeconds > 0
+    }
+    LaunchedEffect(owner, repo, sync, data.server?.source, data.hubCadence) {
+        if (sync && data.hubCadence == HUB_PUSH && data.server != null) {
+            owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { repo.watchHub() }
+        }
+    }
+    LaunchedEffect(owner, repo, sync, demo, monitor) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                val tick = System.currentTimeMillis()
+                now = tick
+                if (sync) launch {
+                    try { repo.refresh(foregroundAt = tick) }
+                    catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { /* Preserve the last available data. */ }
+                }
+                delay(if (monitor || sync) 1000L else 15_000L)
+            }
+        }
     }
     LaunchedEffect(route) {
         if (route.action in listOf(Widgets.OPEN_QUOTA, Widgets.OPEN_USAGE, Widgets.REFRESH, Widgets.SETUP)) {
+            monitor = false
+            session.cancel()
             draft = null
             widgets = route.action == Widgets.SETUP
             widgetId = route.widgetId
@@ -84,6 +113,15 @@ internal fun MonitorApp(repo: Repository, route: Launch = Launch()) {
         }
     }
     fun addHub() { draft = data.server?.source ?: Source(Service.HUB) }
+    LaunchedEffect(session.connected) {
+        if (session.connected) {
+            draft = null
+            widgets = false
+            page = Page.QUOTA
+            session.cancel()
+            message("已登录 ChatGPT，额度已更新")
+        }
+    }
     fun exitDemo() {
         demoRequested = false
         widgets = false
@@ -117,7 +155,7 @@ internal fun MonitorApp(repo: Repository, route: Launch = Launch()) {
         widgetId = 0
         widgets = true
     }
-    BackHandler(enabled = draft == null && !choose && (widgets || page != Page.HOME || demo)) {
+    BackHandler(enabled = !monitor && draft == null && !choose && (widgets || page != Page.HOME || demo)) {
         when {
             widgets -> widgets = false
             page != Page.HOME -> page = Page.HOME
@@ -132,58 +170,73 @@ internal fun MonitorApp(repo: Repository, route: Launch = Launch()) {
     }
     val noSource = data.connections.isEmpty()
     val editor = draft
+    if (monitor && !noSource && !state.locked && editor == null) {
+        BackHandler { monitor = false }
+        DisplayBoard(data, now, demo, busy, state.streaming, { refresh() }, { monitor = false })
+        return
+    }
     val fullScreen = noSource || editor != null || widgets || state.locked
-    Scaffold(
-        containerColor = colors.background,
-        contentColor = colors.onSurface,
-        contentWindowInsets = WindowInsets.safeDrawing,
-        snackbarHost = { SnackbarHost(snack) },
-        topBar = {
-            if (!fullScreen) Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-                Header(page, data, busy, demo, now, ::exitDemo, { refresh() }, { choose = true })
-                if (state.warning.isNotBlank()) Notice(state.warning, Modifier.padding(horizontal = 18.dp), warn = true)
-            }
-        },
-        bottomBar = {
-            if (!fullScreen) Navigation(page) { page = it }
-        },
-    ) { inset ->
-        Box(Modifier.fillMaxSize().padding(inset).consumeWindowInsets(inset), contentAlignment = Alignment.TopCenter) {
-            Box(Modifier.widthIn(max = 640.dp).fillMaxHeight()) {
-                when {
-                    state.locked -> Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
-                        Notice(state.warning, warn = true)
-                        Spacer(Modifier.height(20.dp))
-                        Primary("重试") { runAction { repo.retryLoad() } }
-                        TextButton(onClick = { confirmReset = true }) { Text("清除本机数据", color = colors.error) }
+    BoxWithConstraints(Modifier.fillMaxSize().background(colors.background)) {
+        val rail = maxWidth >= 600.dp && !fullScreen
+        Row(Modifier.fillMaxSize()) {
+            if (rail) SideNavigation(page) { page = it }
+            Scaffold(
+                containerColor = colors.background,
+                contentColor = colors.onSurface,
+                contentWindowInsets = WindowInsets.safeDrawing,
+                snackbarHost = { SnackbarHost(snack) },
+                topBar = {
+                    if (!fullScreen) Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+                        Header(page, data, busy, demo, now, state.streaming, ::exitDemo, { refresh() }, { choose = true }, { monitor = true })
+                        if (state.warning.isNotBlank()) Notice(state.warning, Modifier.padding(horizontal = 18.dp), warn = true)
                     }
-                    editor != null -> ConnectionEditor(editor,
-                        editing = state.saved.connections.any { it.source.id == editor.id },
-                        close = { draft = null },
-                        remove = {
-                            repo.remove(editor.id)
-                            draft = null
-                            if (repo.ui.value.saved.connections.isEmpty()) page = Page.HOME
-                            message("已移除本机连接")
-                        },
-                        save = { input ->
-                            repo.connect(input)
-                            draft = null
-                            widgets = false
-                            now = System.currentTimeMillis()
-                            page = if (input.service.isHub) Page.HOME else Page.QUOTA
-                            message("连接成功，已保存到本机")
-                        })
-                    noSource -> Welcome(::addHub, { choose = true }, { widgets = false; demoRequested = true })
-                    widgets -> WidgetSettings(data, now, demo, widgetId, onBack = { widgets = false }, pin = ::widgetPin)
-                    page == Page.HOME -> Overview(data, now, demo, ::addHub, { choose = true }, { page = it })
-                    page == Page.HISTORY -> History(data, now, ::addHub)
-                    page == Page.QUOTA -> Quotas(data, now, demo, ::pin, { choose = true },
-                        { page = Page.SETTINGS }, ::manageWidgets)
-                    else -> Settings(data, now, demo, state.busy, ::addHub,
-                        { draft = it }, { choose = true }, ::refresh,
-                        { value -> runAction { repo.schedule(value); message("刷新设置已保存") } },
-                        ::manageWidgets, ::exitDemo)
+                },
+                bottomBar = {
+                    if (!fullScreen && !rail) Navigation(page) { page = it }
+                },
+            ) { inset ->
+                Box(Modifier.fillMaxSize().padding(inset).consumeWindowInsets(inset), contentAlignment = Alignment.TopCenter) {
+                    Box(Modifier.widthIn(max = if (editor != null || state.locked) 640.dp else 1320.dp).fillMaxSize()) {
+                        when {
+                            state.locked -> Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
+                                Notice(state.warning, warn = true)
+                                Spacer(Modifier.height(20.dp))
+                                Primary("重试") { runAction { repo.retryLoad() } }
+                                TextButton(onClick = { confirmReset = true }) { Text("清除本机数据", color = colors.error) }
+                            }
+                            editor != null -> ConnectionEditor(editor,
+                                editing = state.saved.connections.any { it.source.id == editor.id },
+                                session = session, authorize = { session.authorize(repo, it) },
+                                close = { session.cancel(); draft = null },
+                                remove = {
+                                    repo.remove(editor.id)
+                                    session.cancel()
+                                    draft = null
+                                    if (repo.ui.value.saved.connections.isEmpty()) page = Page.HOME
+                                    message("已移除本机连接")
+                                },
+                                save = { input ->
+                                    repo.connect(input)
+                                    session.cancel()
+                                    draft = null
+                                    widgets = false
+                                    now = System.currentTimeMillis()
+                                    page = if (input.service.isHub) Page.HOME else Page.QUOTA
+                                    message("连接成功，已保存到本机")
+                                })
+                            noSource -> Welcome(::addHub, { choose = true }, { widgets = false; demoRequested = true })
+                            widgets -> WidgetSettings(data, now, demo, widgetId, onBack = { widgets = false }, pin = ::widgetPin)
+                            page == Page.HOME -> Overview(data, now, demo, ::addHub, { choose = true }, { page = it })
+                            page == Page.HISTORY -> History(data, now, ::addHub)
+                            page == Page.QUOTA -> Quotas(data, now, demo, ::pin, { choose = true },
+                                { page = Page.SETTINGS }, ::manageWidgets)
+                            else -> Settings(data, now, demo, state.busy, ::addHub,
+                                { draft = it }, { choose = true }, ::refresh,
+                                { value -> runAction { repo.schedule(value); message("刷新设置已保存") } },
+                                { hub, seconds -> runAction { repo.foregroundInterval(hub, seconds); message("刷新设置已保存") } },
+                                { monitor = true }, ::manageWidgets, ::exitDemo)
+                        }
+                    }
                 }
             }
         }
@@ -222,8 +275,8 @@ private fun Navigation(page: Page, change: (Page) -> Unit) {
 }
 
 @Composable
-private fun Header(page: Page, data: Saved, busy: Boolean, demo: Boolean, now: Long, exit: () -> Unit,
-                   refresh: () -> Unit, add: () -> Unit) {
+private fun Header(page: Page, data: Saved, busy: Boolean, demo: Boolean, now: Long, streaming: Boolean, exit: () -> Unit,
+                   refresh: () -> Unit, add: () -> Unit, monitor: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 9.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
         if (page == Page.HOME) {
@@ -249,12 +302,14 @@ private fun Header(page: Page, data: Saved, busy: Boolean, demo: Boolean, now: L
                         demo -> "仅显示示例数据"
                         busy -> "正在刷新…"
                         warning -> "部分数据未更新"
+                        streaming -> "Hub 实时推送"
                         last != null -> "更新于 ${last.clock(now)}"
                         else -> "等待更新"
                     }, color = colors.onSurfaceVariant, fontSize = 11.sp, lineHeight = 16.sp)
                 }
             }
         }
+        if (page == Page.HOME) GlyphButton(R.drawable.ic_screen, "显示器模式", onClick = monitor)
         if (demo) {
             TextButton(onClick = exit) { Text("退出演示", fontSize = 13.sp) }
         } else {

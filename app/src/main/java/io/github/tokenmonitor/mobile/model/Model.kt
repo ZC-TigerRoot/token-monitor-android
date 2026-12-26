@@ -1,6 +1,7 @@
 package io.github.tokenmonitor.mobile.model
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -9,7 +10,8 @@ import java.util.UUID
 @Serializable
 enum class Service(val title: String, val provider: String, val summary: String) {
     HUB("同步服务器", "hub", "桌面内置 Hub、Node Hub 或 Cloudflare Worker"),
-    CODEX("Codex", "codex", "ChatGPT 访问令牌 · 用量窗口与积分"),
+    CODEX("Codex", "codex", "ChatGPT OAuth 登录或访问令牌 · 用量窗口与积分"),
+    CODINGPASS("CodingPass", "codingpass", "控制台 Cookie · 套餐额度与按量钱包"),
     CLAUDE("Claude", "claude", "Claude OAuth 访问令牌 · 用量窗口"),
     DEEPSEEK("DeepSeek", "deepseek", "API Key · 账户可用余额"),
     OPENROUTER("OpenRouter", "openrouter", "API Key · 消费、限额与可用余额"),
@@ -59,8 +61,13 @@ data class Source(
     val allowPrivateHttp: Boolean = false,
     val mapping: Mapping = Mapping(),
     val projectId: String = "",
+    val codexOAuth: Boolean = false,
+    val oauthUserId: String = "",
+    val refreshToken: String = "",
+    val expiresAt: Long? = null,
 ) {
     val title get() = name.ifBlank { service.title }
+    fun redacted() = copy(secret = "", refreshToken = "", oauthUserId = "", expiresAt = null)
 
     override fun toString() = "Source($service)"
 }
@@ -103,6 +110,9 @@ data class HubUsage(
     val historyWarning: String = "",
     val date: String,
     val mixedDates: Boolean = false,
+    // Private session titles are only needed while viewing live data.
+    @Transient val tasks: List<LiveTask>? = null,
+    @Transient val omittedSessions: Long = 0,
 ) {
     // Today in /api/history can lag behind the live aggregate. Replace, never sum,
     // that date, and do not label yesterday's cached counters as today's.
@@ -191,6 +201,8 @@ data class Saved(
     val intervalMinutes: Int = 30,
     val pin: Pin? = null,
     val widgetPins: Map<Int, Pin> = emptyMap(),
+    val hubSeconds: Int = HUB_PUSH,
+    val directSeconds: Int = 300,
 ) {
     fun forWidget(id: Int) = widgetPins[id]?.let { copy(pin = it) } ?: this
 }

@@ -1,6 +1,6 @@
 # 接口与统计口径
 
-参考上游 [Token Monitor 0.114.0](https://github.com/Javis603/token-monitor/tree/3b2f86ce0143827fde93683bbb5ed8d81727efe7)。本项目用 Kotlin 读取已有协议，所有面向用户的网络请求均为 GET。应用不会向 Hub 上传手机数据、注册设备或修改额度。上游接口和字段可能随版本和服务商政策变化。
+参考上游 [Token Monitor 0.114.0](https://github.com/Javis603/token-monitor/tree/3b2f86ce0143827fde93683bbb5ed8d81727efe7)。Hub 只使用 GET。ChatGPT 授权、续期和 CodingPass 控制台的只读查询使用 POST。应用不会向 Hub 上传手机数据、注册设备或修改额度。上游接口和字段可能随版本和服务商政策变化。
 
 ## Hub
 
@@ -9,6 +9,7 @@
 | 路径 | 客户端用途 |
 | --- | --- |
 | `/api/stats` | `periods.today`、`periods.month`、`periods.allTime` 的总数和明细，设备、`limits.providers`、`historyPreview` 及版本信息 |
+| `/api/stats/stream` | 私有 Hub 前台实时推送，使用标准 SSE 的 `snapshot` 和 `stats` 完整帧。不申请增量补丁，忽略心跳注释 |
 | `/api/history` | `daily` 逐日数据。在 `summary.activeDaysComplete` 为真时补入 `dailyTotals` 的历史日期。同一天的详细记录优先 |
 | `/api/public/stats` | 仅限开启公开统计的 Worker。使用服务端实际公开的用量预览和额度字段，不请求私有历史 |
 
@@ -18,13 +19,21 @@
 - `limits.providers` 按上游的窗口、积分、余额、消费、状态和重置时间展示。只要上游同步了兼容字段，手机就能显示没有直查适配器的服务。匿名账户或重复且无法区分的账户跳过长期关联。
 - Hub 提供当前的额度快照。手机按账户保存最近 14 个自然日中各日最后一次有效记录。缺失的记录不插值，不把账户充值、重置或窗口变化推算成消费。
 
+### 任务与刷新
+
+- 使用私有统计的 `periods.today.sessions` 与设备的同名字段。重复会话优先用设备行以保留主机名。忽略过期设备、已归档及已删除会话。仅使用已获准上报的标题、项目标签、工具、模型及 Token 数等摘要，标题不会持久化，也不发往桌面组件。
+- 对照[桌面会话状态规则](https://github.com/Javis603/token-monitor/blob/3b2f86ce0143827fde93683bbb5ed8d81727efe7/src/shared/sessionLive.js)，在 `liveActivity` 与 `sessionActivity` 中优先取有效且最新的观测，30 秒后失效。没有有效观测时，只在最近 10 分钟内采用明确的未结束标志或等待输入标志。仅有近期使用记录时显示“最近活跃”，不计入运行中。同步失败后隐藏任务。服务器省略会话或标题时，手机无法补全。
+- 私有 Hub 默认使用推送。连接断开或不兼容时退回 5 秒查询，稍后再尝试推送。可选关闭或 5、10、15、30、60、120、300 秒查询。公开模式不打开推送，默认 15 秒。直查支持关闭或 30、60、120、300、600、900 秒，默认 300 秒。不同来源的请求可同时处理，同一来源不会重叠刷新。
+- 快速更新只合并实时统计，保留上次完整历史的版本号。持续推送时每 5 分钟另检查历史和设备新鲜度。离开前台关闭推送并停止高频请求。后台沿用 [WorkManager 定期任务](https://developer.android.com/reference/androidx/work/PeriodicWorkRequest)，最短 15 分钟，可能被系统延后。
+
 ## 手机直查
 
-以下 20 种配置包括上游已有服务、两种 New API 凭据和额外的通用字段映射。均需使用自己的授权凭据，默认请求头为 `Authorization: Bearer <credential>`。内置服务使用固定主机，New API、Sub2API 和自定义余额由用户指定站点。额度接口可能要求特定套餐、区域或权限。
+以下 21 种配置均需使用自己的授权凭据，默认请求头为 `Authorization: Bearer <credential>`。内置服务使用固定主机，New API、Sub2API 和自定义余额由用户指定站点。额度接口可能要求特定套餐、区域或权限。
 
 | 配置 | 请求地址或路径 | 读取要点 |
 | --- | --- | --- |
-| Codex | `https://chatgpt.com/backend-api/wham/usage` | ChatGPT 访问令牌。可选 `ChatGPT-Account-Id`，读取主窗口、周窗口和积分等 |
+| Codex | `https://chatgpt.com/backend-api/wham/usage` | ChatGPT 设备码 OAuth 或手动访问令牌。可选 `ChatGPT-Account-Id`，读取主窗口、周窗口和积分等 |
+| CodingPass | `https://codingpass.ai/api/auth/state`、`/api/app/usage`、`/api/app/wallet` | 仅使用本站控制台 Cookie，读取套餐、额度窗口、按量钱包和本月按量消费 |
 | Claude | `https://api.anthropic.com/api/oauth/usage?cedar_ember=1` | OAuth 访问令牌，附带 `anthropic-beta: oauth-2025-04-20` |
 | DeepSeek | `https://api.deepseek.com/user/balance` | 各币种的 `total_balance` |
 | OpenRouter | `https://openrouter.ai/api/v1/key` 和 `/api/v1/credits` | 密钥消费与限额、账户积分。权限不足时可单独展示能读取的部分 |
@@ -49,10 +58,24 @@
 
 具体路径和请求头见 [Gateway.kt](../app/src/main/java/io/github/tokenmonitor/mobile/network/Gateway.kt)。订阅、按量计费和多请求服务分别见 [Plans.kt](../app/src/main/java/io/github/tokenmonitor/mobile/network/Plans.kt)、[Wallets.kt](../app/src/main/java/io/github/tokenmonitor/mobile/network/Wallets.kt) 和 [Subscriptions.kt](../app/src/main/java/io/github/tokenmonitor/mobile/network/Subscriptions.kt)。
 
+### ChatGPT / Codex
+
+设备码流程参考 [Codex 开源实现](https://github.com/openai/codex/blob/main/codex-rs/login/src/device_code_auth.rs)及[授权刷新逻辑](https://github.com/openai/codex/blob/main/codex-rs/login/src/auth/manager.rs)。它使用 Codex 公共 OAuth 客户端与非公开的订阅用量接口，属于独立兼容实现。授权范围可能比只读额度更广，不会用该授权调用模型。具体支持情况取决于 OpenAI、账户及工作区策略。
+
+设备码申请和轮询仅使用 `https://auth.openai.com/api/accounts/deviceauth/` 下的 `usercode` 与 `token`。系统浏览器打开固定的 `https://auth.openai.com/codex/device`。轮询遵守服务端间隔且最多持续 15 分钟，只有轮询端点的 403 和 404 表示继续等待。经用户确认后用授权码和 PKCE 验证值向 `https://auth.openai.com/oauth/token` 交换令牌，验证用量成功才保存。令牌响应中的工作区和过期时间仅作请求路由和续期提示。
+
+OAuth 连接在即将过期时续期，或收到用量接口 401 后尝试一次续期和重查。若服务端轮换刷新令牌，先原子保存新凭据再查询用量。重新授权时同时核对用户和工作区标识，以免把不同成员的额度记录合并。手动令牌不自动续期。设备码不写入存储或界面状态包，访问令牌和刷新令牌不会发布到界面或组件。
+
+### CodingPass
+
+适配自本机安装的 ZC-TigerRoot [CodingPass 0.1.0 插件](https://github.com/Javis603/token-monitor-plugins/tree/main/plugins/codingpass)。手机端直接使用 Kotlin 请求固定站点，凭据不从电脑导入。保存前通过 GET 检查 `userId`。随后对 usage 发送 `{"json":{}}`，对 wallet 发送 `{}`，两项均为 POST，使用 Cookie、Origin 和 Referer，不附加 Bearer。
+
+兼容 oRPC 包装及普通对象。优先读取 `live.global` 的实时计数与 `quota` 的套餐上限，按美元微单位换算。未开始的 5 小时窗口不显示重置时间，月额度可回退到 `monthEnd`。钱包按 `rateBps` 换算，钱包失败不丢弃有效套餐窗口。控制台接口非公开，可能随站点调整变化。Hub 里的 `plugin:codingpass:plan` 也会被识别为 CodingPass。
+
 ## 安全与边界
 
 - 使用 Android 的系统 TLS 验证，不跟随重定向。自填地址拒绝 URL 用户信息、查询字符串和片段。只有勾选允许明文后，才可对回环地址、私网 IP、共享地址段和 IPv6 ULA 使用 HTTP。明文连接仍可能被监听，应优先选 HTTPS。
-- 手机端不读取电脑配置、浏览器 Cookie 或 CLI 会话，也不接管 OAuth 刷新。服务商令牌失效后需手动更新。若只想在手机看电脑已同步的额度，可只填 Hub 密钥。
+- 手机端不自动读取电脑配置、浏览器 Cookie 或 CLI 会话。CodingPass 需要用户主动填写本站 Cookie。只想看电脑已同步的额度时，可只填 Hub 密钥。
 - 连接配置与统计缓存通过 Android Keystore 持有的 AES-GCM 密钥加密后原子写入应用私有目录。桌面组件从独立的加密显示摘要读取，不含服务商凭据。数值会在桌面可见。
-- 客户端不保存原始响应和错误正文。Hub 统计、历史和直查响应的解压后上限分别为 32、16、2 MiB。连接超时 8 秒，读取超时 14 秒，单次 HTTP 调用总超时 22 秒。若服务器关闭了复用的空闲连接，OkHttp 可以在同一次只读请求的总超时内重新连接。401、403、429 不会触发连接重试。
+- 客户端不保存原始响应和错误正文。Hub 统计、历史和直查响应上限分别为 32、16、2 MiB。普通请求连接超时 8 秒，读取超时 14 秒，总超时 22 秒。SSE 每帧上限 32 MiB，读取超时 65 秒。只读 GET 可以在单次调用内恢复失效的连接。前台定时读取遇到 401、403 或 429 会延长间隔。
 - 联调用例使用上游 Hub 代码和合成数据。各直查服务使用模拟响应验证字段和请求。没有使用个人账户在线逐项验收，真实权限及兼容性需以服务端返回为准。

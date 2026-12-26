@@ -11,7 +11,10 @@ import io.github.tokenmonitor.mobile.model.*
 import io.github.tokenmonitor.mobile.network.Gateway
 import io.github.tokenmonitor.mobile.widget.WidgetData
 import io.github.tokenmonitor.mobile.widget.Widgets
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.SocketPolicy
@@ -114,8 +117,46 @@ class InDeviceTest {
                 val root = Widgets.views(context, wide, d, now).apply(context, FrameLayout(context))
                 assertEquals("73%", root.findViewById<TextView>(R.id.widget_value).text.toString())
                 assertTrue(root.findViewById<View>(R.id.widget_refresh).hasOnClickListeners())
-                if (wide) assertEquals("1.28M", root.findViewById<TextView>(R.id.widget_total).text.toString())
+                assertEquals("1.28M", root.findViewById<TextView>(R.id.widget_total).text.toString())
+                if (!wide) {
+                    assertEquals("累计 Token", root.findViewById<TextView>(R.id.widget_lifetime_title).text.toString())
+                    assertEquals(compact(requireNotNull(d.allTimeTokens)), root.findViewById<TextView>(R.id.widget_lifetime).text.toString())
+                }
             }
+        }
+    }
+
+    @Test fun pushUpdatesTheScreenButTaskTitlesAreNeverRestoredFromTheVault() {
+        val store = TestVault(context, "test-${UUID.randomUUID()}")
+        try {
+            MockWebServer().use { api ->
+                api.start(InetAddress.getByName("127.0.0.1"), 0)
+                val source = Source(Service.HUB, url = "http://127.0.0.1:${api.port}", secret = "test-only",
+                    allowPrivateHttp = true)
+                val start = System.currentTimeMillis()
+                store.write(Saved(listOf(Connection(source, Snapshot(start, HubUsage(Usage(100),
+                    date = start.localDate().toString()))))))
+                val stats = """{"periods":{"today":{"totalTokens":200,"sessions":{
+                    "one":{"client":"codex","turnEnded":false,"lastUsedAt":$start,"title":"private-test-task"}}}}}""".replace("\n", "")
+                val frame = """{"type":"stats","stats":$stats}"""
+                api.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream")
+                    .setBody("event: snapshot\ndata: $frame\n\n"))
+                runBlocking {
+                    val repo = Repository(store, Gateway())
+                    val job = launch { repo.watchHub() }
+                    try {
+                        val state = withTimeout(8000) { repo.ui.first { it.saved.hub?.today?.tokens == 200L } }
+                        assertEquals("private-test-task", state.saved.visibleTasks(System.currentTimeMillis()).single().title)
+                        assertEquals(200L, store.read().hub?.today?.tokens)
+                        assertNull(store.read().hub?.tasks)
+                        assertEquals("/api/stats/stream", api.takeRequest().path)
+                    } finally {
+                        job.cancel()
+                    }
+                }
+            }
+        } finally {
+            store.clear()
         }
     }
 }
