@@ -54,6 +54,10 @@
 
 <img src="docs/images/widget-2x2.png" width="160" alt="2×2 额度与用量"> <img src="docs/images/widget-4x2.png" width="344" alt="4×2 今日用量、估算费用和额度">
 
+**4×2 展开视图（当前源码）**　桌面分配的区域达到 420 × 190 dp 时，卡片自动补充本月和累计 Token、对应的估算费用，以及同一账户的另一个有效额度窗口。缺少的项目自动隐藏。
+
+<img src="docs/images/widget-4x2-tablet.png" width="600" alt="平板上的 4×2 用量总览，同时显示今日、本月、累计用量以及 5 小时和每周额度">
+
 ## 项目结构
 
 | 目录 | 内容 |

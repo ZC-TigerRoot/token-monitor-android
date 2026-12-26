@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Process
 import android.os.SystemClock
 import android.view.View
@@ -183,10 +184,13 @@ class InDeviceTest {
                 val width = ((if (wide) 314 else 140) * density).toInt()
                 val height = (158 * density).toInt()
                 fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
-                host.measure(exact(width + host.paddingLeft + host.paddingRight),
-                    exact(height + host.paddingTop + host.paddingBottom))
-                host.layout(0, 0, host.measuredWidth, host.measuredHeight)
-                val root = host.findViewById<View>(android.R.id.background)
+                fun resize(w: Int, h: Int): View {
+                    host.measure(exact(w + host.paddingLeft + host.paddingRight),
+                        exact(h + host.paddingTop + host.paddingBottom))
+                    host.layout(0, 0, host.measuredWidth, host.measuredHeight)
+                    return host.findViewById(android.R.id.background)
+                }
+                val root = resize(width, height)
                 assertEquals(width, root.width)
                 assertEquals(if (wide) height else width, root.height)
                 assertEquals(host.paddingTop + (height - root.height) / 2, root.top)
@@ -196,6 +200,13 @@ class InDeviceTest {
                 if (!wide) {
                     assertEquals("累计 Token", root.findViewById<TextView>(R.id.widget_lifetime_title).text.toString())
                     assertEquals(compact(requireNotNull(d.allTimeTokens)), root.findViewById<TextView>(R.id.widget_lifetime).text.toString())
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    assertNull(root.findViewById<View>(R.id.widget_periods))
+                    val large = resize((600 * density).toInt(), (285 * density).toInt())
+                    assertEquals(compact(requireNotNull(d.monthTokens)), large.findViewById<TextView>(R.id.widget_month).text.toString())
+                    assertEquals("56%", large.findViewById<TextView>(R.id.widget_secondary_value).text.toString())
+                    assertTrue(large.findViewById<View>(R.id.widget_refresh).hasOnClickListeners())
+                    assertNull(resize(width, height).findViewById<View>(R.id.widget_periods))
                 }
             }
         }

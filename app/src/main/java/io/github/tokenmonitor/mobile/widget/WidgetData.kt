@@ -20,9 +20,13 @@ internal data class WidgetData(
     val monthTokens: Long? = null,
     val allTimeTokens: Long? = null,
     val secondary: Window? = null,
+    val monthCost: String? = null,
+    val allTimeCost: String? = null,
     val contextPercent: Double? = null,
 ) {
     companion object {
+        private fun Usage.estimate() = cost?.let { cost(it, unpriced, short = true) }
+
         fun from(saved: Saved, now: Long): WidgetData {
             val choice = saved.selected(now)
             val hub = saved.hub
@@ -32,13 +36,14 @@ internal data class WidgetData(
                 hasSources = saved.connections.isNotEmpty(),
                 tokens = hub?.today?.tokens, day = hub?.date.orEmpty(),
                 monthTokens = hub?.month?.tokens, allTimeTokens = hub?.allTime?.tokens,
-                cost = hub?.today?.let { cost(it.cost, it.unpriced, short = true) }.orEmpty(),
+                monthCost = hub?.month?.estimate(), allTimeCost = hub?.allTime?.estimate(),
+                cost = hub?.today?.let { it.estimate() ?: "—" }.orEmpty(),
                 hubAt = saved.server?.snapshot?.fetchedAt,
                 hubError = !saved.server?.error.isNullOrEmpty(),
                 provider = read?.account?.title.orEmpty(),
                 window = item?.copy(detail = ""),
-                secondary = if (hub != null) null else read?.account?.windows?.firstOrNull {
-                    it != item && !it.elapsed(now) && it.metric != Metric.SPEND
+                secondary = read?.account?.windows?.firstOrNull {
+                    it.name != item?.name && it.meaningful && !it.elapsed(now) && it.metric != Metric.SPEND
                 }?.copy(detail = ""),
                 observedAt = read?.account?.updated ?: read?.connection?.snapshot?.fetchedAt,
                 quotaError = read?.cached == true,
@@ -53,23 +58,33 @@ internal data class WidgetData(
         else -> day.takeLast(5).replace('-', '/') + " Token"
     }
 
+    fun monthTitle(now: Long): String {
+        val month = day.take(7)
+        return if (month.isEmpty() || month == now.localDate().toString().take(7)) "本月 Token" else "$month Token"
+    }
+
     val usageOnly get() = tokens != null && window == null && !missingPin
 
     fun compactLines(now: Long): List<Pair<String, String>> = buildList {
         if (tokens != null) {
             if (!usageOnly) add(usageTitle(now) to compact(tokens))
             if (monthTokens != null && (usageOnly || allTimeTokens == null)) {
-                val month = if (day.take(7) == now.localDate().toString().take(7)) "本月" else day.take(7)
-                add("$month Token" to compact(monthTokens))
+                add(monthTitle(now) to compact(monthTokens))
             }
             if (allTimeTokens != null) add("累计 Token" to compact(allTimeTokens))
             if (!usageOnly && size < 2 && cost.isNotBlank() && cost != "—") add("估算费用" to cost)
         } else secondary?.let { add(it.caption() to if (it.elapsed(now)) "待刷新" else it.headline(true)) }
     }
 
-    fun syncTime(now: Long) = hubAt?.let { (if (hubError) "缓存 " else "同步 ") + it.clock(now) } ?: "点按查看"
+    fun syncTime(now: Long, expanded: Boolean = false): String {
+        val stamp = hubAt?.clock(now) ?: return "点按查看"
+        val label = if (hubError) "缓存" else "同步"
+        // The expanded header shares its width with the title. Keep the time with its label.
+        return if (expanded && ' ' in stamp) "$label ${stamp.substringAfter(' ')}\n${stamp.substringBefore(' ')}"
+        else "$label $stamp"
+    }
 
-    fun quotaMeta(now: Long): String = when {
+    fun quotaMeta(now: Long, window: Window? = this.window): String = when {
         missingPin -> "请重新选择"
         window == null -> if (hasSources) "点按查看" else "点按连接"
         window.elapsed(now) -> window.resetDescription(now)

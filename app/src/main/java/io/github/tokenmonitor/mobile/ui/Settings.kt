@@ -196,7 +196,7 @@ internal fun WidgetSettings(data: Saved, now: Long, demo: Boolean, startId: Int,
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
         SubHeader("桌面小组件", onBack)
         AdaptivePanels(first = {
-            Text("这里添加的是安卓原生小组件。桌面会显示用量与余额，点卡片上的服务名称可为它单独选择账户。",
+            Text("这里添加的是安卓原生小组件。点卡片上的服务名称可单独选择账户。空间充足时，4×2 卡片还会显示本月和累计用量，以及同一账户的另一个额度窗口。",
                 fontSize = 14.sp, color = colors.onSurfaceVariant, lineHeight = 22.sp)
             if (installed.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -261,12 +261,19 @@ internal fun WidgetSettings(data: Saved, now: Long, demo: Boolean, startId: Int,
 @Composable
 private fun WidgetPreview(widget: WidgetData, now: Long, modifier: Modifier, wide: Boolean) {
     val context = LocalContext.current
-    val content = remember(context, widget, now, wide) { Widgets.content(context, wide, widget, now) }
-    AndroidView(
-        modifier = modifier.aspectRatio(if (wide) 2.2f else 1f),
-        factory = { content.apply(it, null) },
-        update = { content.reapply(it.context, it) },
-    )
+    BoxWithConstraints(modifier.aspectRatio(if (wide) 2.2f else 1f)) {
+        val expanded = wide && Widgets.fitsExpanded(maxWidth.value, maxHeight.value)
+        val content = remember(context, widget, now, wide, expanded) {
+            Widgets.content(context, wide, widget, now, expanded)
+        }
+        key(content.layoutId) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { content.apply(it, null) },
+                update = { content.reapply(it.context, it) },
+            )
+        }
+    }
 }
 
 @Composable

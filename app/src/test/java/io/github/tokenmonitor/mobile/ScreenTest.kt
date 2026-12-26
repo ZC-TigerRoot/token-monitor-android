@@ -209,6 +209,13 @@ class ScreenTest {
         compose.onNodeWithText("桌面小组件").assertIsDisplayed()
         assertEquals(before, compose.activity.window.attributes.flags and flag)
         assertEquals(orientation, compose.activity.requestedOrientation)
+        tap("桌面小组件")
+        screen("tablet-widgets")
+        compose.runOnIdle {
+            val other = compose.activity.findViewById<android.widget.TextView>(R.id.widget_secondary_value)
+            assertEquals("56%", other.text.toString())
+            assertTrue(other.isShown)
+        }
     }
 
     @Test @Config(qualifiers = "zh-rCN-w720dp-h320dp-land-xhdpi")

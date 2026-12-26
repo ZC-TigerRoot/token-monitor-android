@@ -1,12 +1,15 @@
 package io.github.tokenmonitor.mobile
 
+import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.os.Bundle
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ProgressBar
@@ -22,8 +25,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.util.ReflectionHelpers.ClassParameter
 import java.io.File
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
@@ -34,30 +41,170 @@ class WidgetTest {
     private val now = Instant.parse("2026-05-10T06:25:00Z").toEpochMilli()
     private val data = WidgetData.from(Examples.data(now), now)
 
+    private fun FrameLayout.resize(w: Int, h: Int) {
+        val density = context.resources.displayMetrics.density
+        fun spec(dp: Int) = View.MeasureSpec.makeMeasureSpec((dp * density).roundToInt(), View.MeasureSpec.EXACTLY)
+        measure(spec(w), spec(h))
+        layout(0, 0, measuredWidth, measuredHeight)
+    }
+
     private fun hosted(views: RemoteViews, w: Int, h: Int): View {
         val host = FrameLayout(context)
         val view = views.apply(context, host)
         host.addView(view)
-        val density = context.resources.displayMetrics.density
-        fun spec(dp: Int) = View.MeasureSpec.makeMeasureSpec((dp * density).roundToInt(), View.MeasureSpec.EXACTLY)
-        host.measure(spec(w), spec(h))
-        host.layout(0, 0, host.measuredWidth, host.measuredHeight)
+        host.resize(w, h)
         return view
+    }
+
+    private fun View.capture(imageName: String) {
+        val file = File("build/reports/screens/$imageName.png")
+        file.parentFile!!.mkdirs()
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        draw(Canvas(bitmap))
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     private fun draw(wide: Boolean, w: Int, h: Int, d: WidgetData, imageName: String? = null): View {
         val view = hosted(Widgets.views(context, WidgetSlot(0, wide), d, now), w, h)
-        if (imageName != null) {
-            val file = File("build/reports/screens/$imageName.png")
-            file.parentFile!!.mkdirs()
-            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-            view.draw(Canvas(bitmap))
-            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        }
+        if (imageName != null) view.capture(imageName)
         return view
     }
 
     private fun View.label(id: Int) = findViewById<TextView>(id).text.toString()
+
+    @Test @Config(qualifiers = "zh-rCN-w1280dp-h800dp-land-xhdpi")
+    fun wideWidgetRespondsToActualHostSizeAndKeepsTapTargets() {
+        val host = AppWidgetHostView(context)
+        val views = Widgets.views(context, WidgetSlot(32, true), data, now)
+        // Robolectric's host shadow inflates only the default layout and skips size selection.
+        Shadow.directlyOn<Unit, AppWidgetHostView>(host, AppWidgetHostView::class.java, "updateAppWidget",
+            ClassParameter.from(RemoteViews::class.java, views))
+        for ((w, h) in listOf(344 to 160, 600 to 285, 419 to 300, 420 to 190, 640 to 189)) {
+            host.resize(w, h)
+            val root = host.findViewById<View>(android.R.id.background)
+            assertEquals("73%", root.label(R.id.widget_value))
+            assertEquals("1.28M", root.label(R.id.widget_total))
+            for (id in listOf(R.id.widget_refresh, R.id.widget_provider, R.id.quota_part, R.id.usage_part)) {
+                assertTrue(root.findViewById<View>(id).hasOnClickListeners())
+            }
+            if (w < 420 || h < 190) {
+                assertNull(root.findViewById<View>(R.id.widget_periods))
+                assertNull(root.findViewById<View>(R.id.widget_secondary))
+                continue
+            }
+            root.capture(if (w == 600) "widget-4x2-tablet" else "widget-4x2-expanded-min")
+            assertEquals("本月 Token", root.label(R.id.widget_month_title))
+            assertEquals(compact(data.monthTokens!!), root.label(R.id.widget_month))
+            assertEquals(compact(data.allTimeTokens!!), root.label(R.id.widget_lifetime))
+            assertEquals("估算 $307.56", root.label(R.id.widget_lifetime_cost))
+            assertEquals("每周剩余", root.label(R.id.widget_secondary_window))
+            assertEquals("56%", root.label(R.id.widget_secondary_value))
+            assertEquals(560, root.findViewById<ProgressBar>(R.id.widget_secondary_meter).progress)
+            assertTrue(root.label(R.id.widget_secondary_meta).endsWith("重置"))
+            for (id in listOf(R.id.widget_usage_title, R.id.widget_total, R.id.widget_sync, R.id.widget_cost,
+                R.id.widget_month_title, R.id.widget_month, R.id.widget_month_cost, R.id.widget_lifetime_title,
+                R.id.widget_lifetime, R.id.widget_lifetime_cost, R.id.widget_provider, R.id.widget_value,
+                R.id.widget_window, R.id.widget_meta, R.id.widget_secondary_value, R.id.widget_secondary_window,
+                R.id.widget_secondary_meta)) {
+                val text = root.findViewById<TextView>(id)
+                assertTrue(text.text.toString(), text.height > 0)
+                assertEquals(text.text.toString(), 1, text.lineCount)
+                assertEquals(text.text.toString(), 0, text.layout.getEllipsisCount(0))
+                assertTrue(text.text.toString(), text.layout.height <= text.height)
+            }
+        }
+    }
+
+    @Test fun legacyHostsPairWidthAndHeightForEachOrientation() {
+        fun layouts(minW: Int, minH: Int, maxW: Int, maxH: Int): Pair<Boolean, Boolean> {
+            val options = Bundle().apply {
+                putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, minW)
+                putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, minH)
+                putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, maxW)
+                putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, maxH)
+            }
+            val views = Widgets.legacyUsage(options) { Widgets.content(context, true, data, now, it) }
+            fun expanded(orientation: Int): Boolean {
+                val config = Configuration(context.resources.configuration).apply { this.orientation = orientation }
+                val view = views.apply(context.createConfigurationContext(config), null)
+                return view.findViewById<View>(R.id.widget_periods) != null
+            }
+            return expanded(Configuration.ORIENTATION_PORTRAIT) to expanded(Configuration.ORIENTATION_LANDSCAPE)
+        }
+        assertEquals(false to false, layouts(0, 0, 0, 0))
+        assertEquals(false to false, layouts(344, 160, 600, 285))
+        assertEquals(false to true, layouts(344, 200, 600, 285))
+        assertEquals(true to false, layouts(450, 140, 600, 285))
+        assertEquals(true to true, layouts(450, 200, 600, 285))
+    }
+
+    @Test @Config(qualifiers = "zh-rCN-w1280dp-h800dp-land-night-xhdpi")
+    fun expandedDetailsFollowThePinnedAccountAndHideMissingOrExpiredReadingsOnReapply() {
+        val saved = Examples.data(now)
+        val pin = Pin(saved.readings.single { it.account.provider == "claude" }.account.id, "每周")
+        val pinned = WidgetData.from(saved.copy(pin = pin), now)
+        val root = hosted(Widgets.content(context, true, pinned, now, expanded = true), 600, 285)
+        root.capture("widget-4x2-tablet-night")
+        assertEquals("18%", root.label(R.id.widget_value))
+        assertEquals("5 小时剩余", root.label(R.id.widget_secondary_window))
+        assertEquals("42%", root.label(R.id.widget_secondary_value))
+        assertFalse(root.findViewById<View>(R.id.widget_refresh).hasOnClickListeners())
+        val stale = pinned.copy(day = "2025-10-04", hubError = true, monthCost = null, allTimeTokens = null,
+            secondary = pinned.secondary!!.copy(resetsAt = now))
+        Widgets.content(context, true, stale, now, expanded = true).reapply(context, root)
+        assertEquals("2025-10 Token", root.label(R.id.widget_month_title))
+        assertTrue(root.label(R.id.widget_sync).startsWith("缓存"))
+        for (id in listOf(R.id.widget_month_cost, R.id.widget_lifetime_group, R.id.widget_secondary)) {
+            assertEquals(View.GONE, root.findViewById<View>(id).visibility)
+        }
+        Widgets.content(context, true, WidgetData(), now, expanded = true).reapply(context, root)
+        assertEquals(View.GONE, root.findViewById<View>(R.id.widget_periods).visibility)
+        assertEquals("尚未连接", root.label(R.id.widget_window))
+    }
+
+    @Test fun expandedUsageKeepsUnpricedCostsAndOmitsInvalidExtraWindows() {
+        val saved = Examples.data(now)
+        val server = saved.server!!
+        val snapshot = server.snapshot!!
+        val primary = Window("每周", 15.0, resetsAt = now + 6 * 86_400_000L, detail = "private")
+        val account = snapshot.accounts.first().copy(windows = listOf(
+            primary, Window("上次", 99.0, resetsAt = now), Window("未上报"),
+            Window("消费", used = 5.0, metric = Metric.SPEND),
+        ))
+        val usage = snapshot.hub!!.copy(
+            month = Usage(812_340_000, 2138.40, unpriced = 100),
+            allTime = Usage(8_910_000_000),
+        )
+        val source = server.copy(snapshot = snapshot.copy(hub = usage, accounts = listOf(account, snapshot.accounts.last())))
+        val projected = WidgetData.from(Saved(listOf(source), pin = Pin(account.id, primary.name)), now)
+        assertEquals("", projected.window!!.detail)
+        assertNull(projected.secondary)
+        val view = hosted(Widgets.content(context, true, projected, now, expanded = true), 600, 285)
+        view.capture("widget-4x2-single-quota")
+        assertEquals("15%", view.label(R.id.widget_value))
+        assertEquals("估算 ≥ $2,138.40", view.label(R.id.widget_month_cost))
+        assertEquals("8.91B", view.label(R.id.widget_lifetime))
+        assertEquals(View.INVISIBLE, view.findViewById<View>(R.id.widget_lifetime_cost).visibility)
+        assertEquals(view.findViewById<View>(R.id.widget_month).top, view.findViewById<View>(R.id.widget_lifetime).top)
+        assertEquals("额度更新 ${now.clock(now, true)}", view.label(R.id.widget_quota_updated))
+        assertEquals(View.GONE, view.findViewById<View>(R.id.widget_secondary).visibility)
+    }
+
+    @Test @Config(fontScale = 1.3f, qualifiers = "zh-rCN-w1280dp-h800dp-land-xhdpi")
+    fun expandedMinimumFitsDatedCacheAndLongEstimatesWithLargerFonts() {
+        val date = LocalDate.of(2025, 11, 9)
+        val cached = data.copy(day = date.toString(), hubAt = date.atTime(6, 25).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+            hubError = true, monthTokens = 999_956_000, monthCost = "≥ $9,999.99")
+        val card = hosted(Widgets.content(context, true, cached, now, expanded = true), 420, 190)
+        assertEquals("缓存 06:25\n25/11/09", card.label(R.id.widget_sync))
+        for (id in listOf(R.id.widget_sync, R.id.widget_month_title, R.id.widget_month, R.id.widget_month_cost)) {
+            val text = card.findViewById<TextView>(id)
+            assertTrue(text.text.toString(), text.layout.height <= text.height)
+            for (line in 0 until text.lineCount) {
+                assertEquals(text.text.toString(), 0, text.layout.getEllipsisCount(line))
+            }
+        }
+    }
 
     @Test fun compactCardAndPreviewStaySquareAndCenteredInRectangularCells() {
         val compact = Widgets.views(context, WidgetSlot(0, false), data, now)
@@ -184,7 +331,7 @@ class WidgetTest {
         val pm = context.packageManager
         val xiaomi = BuildConfig.FLAVOR == "xiaomi"
         val app = pm.getApplicationInfo(context.packageName, PackageManager.GET_META_DATA)
-        assertEquals(if (xiaomi) 3 else 0, app.metaData?.getInt("miuiWidgetVersion") ?: 0)
+        assertEquals(if (xiaomi) 4 else 0, app.metaData?.getInt("miuiWidgetVersion") ?: 0)
         val refresh = pm.getReceiverInfo(ComponentName(context, RefreshReceiver::class.java), 0)
         assertFalse(refresh.exported)
         assertEquals(if (xiaomi) 4 else 2, Widgets.providers.size)

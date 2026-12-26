@@ -22,7 +22,9 @@ Windows 用户可用 `gradlew.bat`。如果解压工具丢失可执行权限，�
 | `standard` | Android AppWidget，非导出组件接收器 | 点击后通过应用内广播提交一次 WorkManager 任务 |
 | `xiaomi` | 保留上述两张原生卡片，另外注册两张小米专属卡片，使用独立 `:widgetProvider` 进程 | 原生卡片走应用内广播，小米卡片打开应用刷新，曝光广播只重绘对应小米卡片的本地摘要 |
 
-应用内固定始终使用原生的 `QuotaWidget` 与 `UsageWidget`，保留已有卡片的编号关联。仅小米实验版增加 `XiaomiQuotaWidget` 和 `XiaomiUsageWidget`，使用单独的 XML、名称和曝光刷新标记。新版布局将 `miuiWidgetVersion` 从 1.1.1 的 2 升为 3。原生 4×2 最小宽度为 250 dp，小米专属 4×2 为 300 dp。发布前请分别核对两个 APK 的 Android 小组件注册数为 2 和 4，且只有后两张带小米标记。
+应用内固定始终使用原生的 `QuotaWidget` 与 `UsageWidget`，保留已有卡片的编号关联。仅小米实验版增加 `XiaomiQuotaWidget` 和 `XiaomiUsageWidget`，使用单独的 XML、名称和曝光刷新标记。平板展开布局将 `miuiWidgetVersion` 从 1.1.2 的 3 升为 4。原生 4×2 最小宽度为 250 dp，小米专属 4×2 为 300 dp。发布前请分别核对两个 APK 的 Android 小组件注册数为 2 和 4，且只有后两张带小米标记。
+
+4×2 卡片可用区域达到 420 × 190 dp 时显示展开布局。Android 12 及以上由桌面在两套 `RemoteViews` 之间选择。旧系统根据横屏和竖屏的宽高组合分别判断。测试覆盖临界尺寸、缩放切换、深色模式、大字体、缺少费用或第二个额度窗口，以及账户选择和刷新操作。
 
 自 1.1.0 起，两个正式变体共用 `io.github.tokenmonitor.mobile.standalone` 和同一份新的签名，二者选装其一。正式版可以与 1.0.0 的 `io.github.tokenmonitor.mobile` 及调试版 `io.github.tokenmonitor.mobile.debug` 共存。不同包名的本机数据彼此隔离。后续更新须沿用 1.1.0 的包名和签名。源码命名空间仍为 `io.github.tokenmonitor.mobile`。
 

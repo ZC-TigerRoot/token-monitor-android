@@ -33,7 +33,8 @@ class LayoutSmokeTest {
 
     @Test fun layoutsInflateInWidgetHost() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        listOf(R.layout.widget_usage, R.layout.widget_quota, R.layout.preview_quota, R.layout.preview_usage).forEach {
+        listOf(R.layout.widget_usage, R.layout.widget_usage_expanded, R.layout.widget_quota,
+            R.layout.preview_quota, R.layout.preview_usage).forEach {
             val view = RemoteViews(context.packageName, it).apply(context, null)
             assertEquals(android.R.id.background, view.id)
         }

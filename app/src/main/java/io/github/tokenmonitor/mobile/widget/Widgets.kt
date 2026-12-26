@@ -7,7 +7,9 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
 import io.github.tokenmonitor.mobile.MainActivity
@@ -78,6 +80,7 @@ internal object Widgets {
     const val OPEN_USAGE = "io.github.tokenmonitor.mobile.OPEN_USAGE"
     const val REFRESH = "io.github.tokenmonitor.mobile.REFRESH"
     private const val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    private val expandedSize = SizeF(420f, 190f)
 
     private fun storage(context: Context) = SealedFile(context, "widget", WidgetCache.serializer())
     val providers = listOf(
@@ -139,10 +142,24 @@ internal object Widgets {
             Intent(context, RefreshReceiver::class.java).setAction(REFRESH), FLAGS)
     }
 
+    fun fitsExpanded(widthDp: Float, heightDp: Float) =
+        widthDp >= expandedSize.width && heightDp >= expandedSize.height
+
+    // Older hosts report the bounds across rotations, not two independent maximums.
+    internal fun legacyUsage(options: Bundle, render: (Boolean) -> RemoteViews): RemoteViews {
+        val minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+        val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
+        val maxWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, minWidth)
+        val maxHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, minHeight)
+        val portrait = fitsExpanded(minWidth.toFloat(), maxHeight.toFloat())
+        val landscape = fitsExpanded(maxWidth.toFloat(), minHeight.toFloat())
+        return if (portrait == landscape) render(portrait) else RemoteViews(render(landscape), render(portrait))
+    }
+
     fun views(context: Context, slot: WidgetSlot, data: WidgetData, now: Long): RemoteViews {
         val wide = slot.wide
         fun open(action: String) = open(context, slot, action)
-        return content(context, wide, data, now).apply {
+        fun render(expanded: Boolean) = content(context, wide, data, now, expanded).apply {
             val usageOnly = !wide && data.usageOnly
             setOnClickPendingIntent(android.R.id.background, open(if (wide || usageOnly) OPEN_USAGE else OPEN_QUOTA))
             setOnClickPendingIntent(R.id.quota_part, open(if (usageOnly) OPEN_USAGE else OPEN_QUOTA))
@@ -151,14 +168,25 @@ internal object Widgets {
             setOnClickPendingIntent(R.id.widget_refresh, refreshIntent(context, slot, data.hasSources))
             setOnClickPendingIntent(R.id.usage_part, open(if (wide || data.tokens != null) OPEN_USAGE else OPEN_QUOTA))
         }
+        if (!wide) return render(false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // The host chooses again on resize, even if the launcher never sends updated options.
+            return RemoteViews(mapOf(SizeF(250f, 100f) to render(false), expandedSize to render(true)))
+        }
+        val options = AppWidgetManager.getInstance(context)?.getAppWidgetOptions(slot.id) ?: Bundle.EMPTY
+        return legacyUsage(options, ::render)
     }
 
     private fun WidgetData.title(wide: Boolean, now: Long) =
         if (!wide && usageOnly) usageTitle(now) else provider.ifBlank { "剩余额度" }
 
     // The in-app preview uses the same layout and data without any launcher actions.
-    fun content(context: Context, wide: Boolean, data: WidgetData, now: Long): RemoteViews {
-        val layout = if (wide) R.layout.widget_usage else R.layout.widget_quota
+    fun content(context: Context, wide: Boolean, data: WidgetData, now: Long, expanded: Boolean = false): RemoteViews {
+        val layout = when {
+            !wide -> R.layout.widget_quota
+            expanded -> R.layout.widget_usage_expanded
+            else -> R.layout.widget_usage
+        }
         return RemoteViews(context.packageName, layout).apply {
             val window = data.window
             val usageOnly = !wide && data.usageOnly
@@ -169,13 +197,8 @@ internal object Widgets {
                 expired -> "—"
                 else -> window?.headline(true) ?: "—"
             })
-            val low = (window?.percentLeft ?: 100.0) <= 20.0
-            val color = when {
-                expired -> R.color.widget_muted
-                low || data.quotaError || (usageOnly && data.hubError) -> R.color.widget_alert
-                else -> R.color.widget_accent
-            }
-            setTextColor(R.id.widget_value, context.getColor(color))
+            bindMeter(context, R.id.widget_value, R.id.widget_meter, window, now,
+                data.quotaError || (usageOnly && data.hubError))
             val label = when {
                 usageOnly -> "估算 ${data.cost}"
                 data.missingPin -> "额度不可用"
@@ -184,17 +207,15 @@ internal object Widgets {
             }
             setTextViewText(R.id.widget_window, label)
             setTextViewText(R.id.widget_meta, if (usageOnly) data.syncTime(now) else data.quotaMeta(now))
-            val ratio = window?.meterValue?.takeIf { window.meter && !expired }
-            setViewVisibility(R.id.widget_meter, if (ratio != null) View.VISIBLE else View.GONE)
-            if (ratio != null) setProgressBar(R.id.widget_meter, 1000, (ratio * 10).roundToInt(), false)
             if (wide) {
                 setTextViewText(R.id.widget_usage_title, data.usageTitle(now))
                 setTextViewText(R.id.widget_total, data.tokens?.let(::compact) ?: "—")
                 setTextViewText(R.id.widget_cost, if (data.tokens == null) "连接 Hub" else "估算 ${data.cost}")
-                setTextViewText(R.id.widget_sync, data.syncTime(now))
+                setTextViewText(R.id.widget_sync, data.syncTime(now, expanded))
                 val usage = data.contextPercent?.takeIf { !data.hubError && data.hubAt?.localDate() == now.localDate() }
                 setViewVisibility(R.id.widget_context, if (usage == null) View.GONE else View.VISIBLE)
                 setTextViewText(R.id.widget_context, usage?.let { "上次上下文 ${percent(it)}" })
+                if (expanded) bindDetails(context, data, now)
             } else {
                 val lines = data.compactLines(now)
                 setViewVisibility(R.id.usage_part, if (lines.isEmpty()) View.GONE else View.VISIBLE)
@@ -207,6 +228,56 @@ internal object Widgets {
                 setTextColor(R.id.widget_total, context.getColor(tone))
                 setTextColor(R.id.widget_lifetime, context.getColor(tone))
             }
+        }
+    }
+
+    private fun RemoteViews.bindMeter(context: Context, valueId: Int, meterId: Int, window: Window?,
+                                      now: Long, error: Boolean) {
+        val expired = window?.elapsed(now) == true
+        val color = when {
+            expired -> R.color.widget_muted
+            error || (window?.percentLeft ?: 100.0) <= 20.0 -> R.color.widget_alert
+            else -> R.color.widget_accent
+        }
+        setTextColor(valueId, context.getColor(color))
+        val ratio = window?.meterValue?.takeIf { window.meter && !expired }
+        setViewVisibility(meterId, if (ratio != null) View.VISIBLE else View.GONE)
+        if (ratio != null) setProgressBar(meterId, 1000, (ratio * 10).roundToInt(), false)
+    }
+
+    private fun RemoteViews.bindDetails(context: Context, data: WidgetData, now: Long) {
+        fun show(id: Int, visible: Boolean) = setViewVisibility(id, if (visible) View.VISIBLE else View.GONE)
+        // Keep the two token amounts on the same baseline when only one period has a price.
+        val hasCosts = (data.monthTokens != null && data.monthCost != null) ||
+            (data.allTimeTokens != null && data.allTimeCost != null)
+        fun period(group: Int, valueId: Int, costId: Int, tokens: Long?, cost: String?) {
+            show(group, tokens != null)
+            setTextViewText(valueId, tokens?.let(::compact))
+            setViewVisibility(costId, when {
+                !hasCosts -> View.GONE
+                cost == null -> View.INVISIBLE
+                else -> View.VISIBLE
+            })
+            setTextViewText(costId, cost?.let { "估算 $it" })
+        }
+        show(R.id.widget_periods, data.monthTokens != null || data.allTimeTokens != null)
+        setTextViewText(R.id.widget_month_title, data.monthTitle(now))
+        period(R.id.widget_month_group, R.id.widget_month, R.id.widget_month_cost, data.monthTokens, data.monthCost)
+        period(R.id.widget_lifetime_group, R.id.widget_lifetime, R.id.widget_lifetime_cost, data.allTimeTokens, data.allTimeCost)
+
+        val other = data.secondary?.takeIf { data.window != null && !it.elapsed(now) }
+        show(R.id.widget_secondary, other != null)
+        // With one timed window, show the quota reading's own age separately from the Hub sync.
+        val updated = data.observedAt?.takeIf {
+            other == null && !data.quotaError && (data.window?.resetsAt ?: 0) > now
+        }
+        show(R.id.widget_quota_updated, updated != null)
+        setTextViewText(R.id.widget_quota_updated, updated?.let { "额度更新 ${it.clock(now, true)}" })
+        if (other != null) {
+            setTextViewText(R.id.widget_secondary_window, other.caption())
+            setTextViewText(R.id.widget_secondary_value, other.headline(true))
+            setTextViewText(R.id.widget_secondary_meta, data.quotaMeta(now, other))
+            bindMeter(context, R.id.widget_secondary_value, R.id.widget_secondary_meter, other, now, data.quotaError)
         }
     }
 }
