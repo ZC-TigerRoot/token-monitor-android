@@ -22,7 +22,9 @@ Windows 用户可用 `gradlew.bat`。如果解压工具丢失可执行权限，�
 | `standard` | Android AppWidget，非导出组件接收器 | 点击后通过应用内广播提交一次 WorkManager 任务 |
 | `xiaomi` | 同一套 RemoteViews，增加小米元数据、独立 `:widgetProvider` 进程和曝光刷新广播 | 打开应用后刷新，曝光广播只重绘本地摘要 |
 
-两个正式变体均使用 `io.github.tokenmonitor.mobile`，只能安装其中一个。保持签名一致时可以覆盖切换。小米实验版不具备厂商审核资格凭证。新增的导出接收器只按系统查询到的组件编号读本地显示摘要，忽略外部输入的编号、地址和鉴权信息。网络查询和凭据处理仅在主进程执行。
+自 1.1.0 起，两个正式变体共用 `io.github.tokenmonitor.mobile.standalone` 和同一份新的签名，二者选装其一。正式版可以与 1.0.0 的 `io.github.tokenmonitor.mobile` 及调试版 `io.github.tokenmonitor.mobile.debug` 共存。不同包名的本机数据彼此隔离。后续更新须沿用 1.1.0 的包名和签名。源码命名空间仍为 `io.github.tokenmonitor.mobile`。
+
+小米实验版不具备厂商审核资格凭证。新增的导出接收器只按系统查询到的组件编号读本地显示摘要，忽略外部输入的编号、地址和鉴权信息。网络查询和凭据处理仅在主进程执行。
 
 通用版优先满足 Android 原生桌面的使用需求。Android 12 起提供目标网格尺寸和预览布局。旧系统使用最小尺寸与预览图，实际大小由启动器决定。厂商要求可查阅[小米接入说明](https://dev.mi.com/xiaomihyperos/documentation/detail?pId=1588)和[技术规范](https://dev.mi.com/xiaomihyperos/documentation/detail?pId=1584)。
 

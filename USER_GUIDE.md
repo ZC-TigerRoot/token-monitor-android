@@ -2,7 +2,8 @@
 
 ## 1. 安装并预览
 
-- 安卓 8.0 及以上手机请安装 **Token Monitor 通用版**。小米、Redmi 和 POCO 手机也建议先使用通用版。无需 Google Play 服务。
+- Android 8.0 及以上设备请安装 [Token Monitor Android 通用版 1.1.0](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v1.1.0/TokenMonitor-1.1.0.apk)。小米、Redmi 和 POCO 手机也建议先使用通用版。无需 Google Play 服务。
+- **已装 1.0.0 时请保留旧版。** 1.1.0 使用新包名和签名，桌面名称为「Token Monitor Android」。可与旧版并存，需要重新连接 Hub、授权账户并添加新版小组件。旧版的凭据、历史和桌面设置不会自动迁移。
 - 第一次打开时，可以选择 **先看离线演示**。演示使用虚构数据，不访问服务器，也不会把示例数据写进桌面组件。
 - 点击右上角 **退出演示**，随后按需要连接同步服务器、添加直查账户，或者两个都用。
 

@@ -27,6 +27,8 @@ android {
     buildTypes {
         debug { applicationIdSuffix = ".debug" }
         release {
+            // The 1.1.0 signing lineage must coexist with the original 1.0.0 installation.
+            applicationIdSuffix = ".standalone"
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
