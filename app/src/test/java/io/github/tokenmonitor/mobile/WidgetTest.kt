@@ -1,6 +1,7 @@
 package io.github.tokenmonitor.mobile
 
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
@@ -17,6 +18,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -33,7 +35,7 @@ class WidgetTest {
 
     private fun draw(wide: Boolean, w: Int, h: Int, d: WidgetData, imageName: String? = null): View {
         val host = FrameLayout(context)
-        val view = Widgets.views(context, wide, d, now).apply(context, host)
+        val view = Widgets.views(context, WidgetSlot(0, wide), d, now).apply(context, host)
         val density = context.resources.displayMetrics.density
         fun spec(dp: Int) = View.MeasureSpec.makeMeasureSpec((dp * density).roundToInt(), View.MeasureSpec.EXACTLY)
         view.measure(spec(w), spec(h))
@@ -121,16 +123,77 @@ class WidgetTest {
 
     @Suppress("DEPRECATION")
     @Test fun properProviderIsolationAndMetadataForSelectedFlavor() {
-        for (klass in listOf(QuotaWidget::class.java, UsageWidget::class.java)) {
-            val info = context.packageManager.getReceiverInfo(ComponentName(context, klass), PackageManager.GET_META_DATA)
-            assertTrue(info.metaData.containsKey(AppWidgetManager.META_DATA_APPWIDGET_PROVIDER))
-            val mi = BuildConfig.FLAVOR == "xiaomi"
-            assertEquals(mi, info.exported)
-            assertEquals(mi, info.metaData.getBoolean("miuiWidget"))
-            if (mi) {
-                assertTrue(info.processName.endsWith(":widgetProvider"))
+        val pm = context.packageManager
+        val xiaomi = BuildConfig.FLAVOR == "xiaomi"
+        val app = pm.getApplicationInfo(context.packageName, PackageManager.GET_META_DATA)
+        assertEquals(if (xiaomi) 2 else 0, app.metaData?.getInt("miuiWidgetVersion") ?: 0)
+        val refresh = pm.getReceiverInfo(ComponentName(context, RefreshReceiver::class.java), 0)
+        assertFalse(refresh.exported)
+        assertEquals(if (xiaomi) 4 else 2, Widgets.providers.size)
+        val xmlIds = mutableSetOf<Int>()
+        for (provider in Widgets.providers) {
+            val info = pm.getReceiverInfo(provider.component(context), PackageManager.GET_META_DATA)
+            val xml = info.metaData.getInt(AppWidgetManager.META_DATA_APPWIDGET_PROVIDER)
+            assertTrue(xml != 0 && xmlIds.add(xml))
+            assertEquals(provider.xiaomi, info.exported)
+            assertEquals(provider.xiaomi, info.metaData.getBoolean("miuiWidget"))
+            assertEquals(provider.xiaomi, provider.handles("miui.appwidget.action.APPWIDGET_UPDATE"))
+            assertTrue(provider.handles(AppWidgetManager.ACTION_APPWIDGET_UPDATE))
+            if (provider.xiaomi) {
+                assertTrue(xiaomi)
+                assertEquals(context.packageName + ":widgetProvider", info.processName)
                 assertEquals(60000, info.metaData.getInt("miuiWidgetRefreshMinInterval"))
+            } else {
+                assertFalse(info.metaData.containsKey("miuiWidget"))
+                assertFalse(info.metaData.containsKey("miuiWidgetRefresh"))
+                assertEquals(if (provider.wide) R.xml.widget_usage else R.xml.widget_quota, xml)
             }
+        }
+    }
+
+    @Test fun pinningAlwaysUsesOriginalAndroidComponents() {
+        val manager = AppWidgetManager.getInstance(context)
+        shadowOf(manager).setRequestPinAppWidgetSupported(true)
+        for (wide in listOf(false, true)) {
+            assertTrue(Widgets.pin(context, wide))
+            val expected = if (wide) UsageWidget::class.java else QuotaWidget::class.java
+            assertEquals(1, manager.getAppWidgetIds(ComponentName(context, expected)).size)
+        }
+        assertEquals(2, Widgets.installed(context).size)
+        assertTrue(Widgets.installed(context).none { it.xiaomi })
+    }
+
+    @Test fun installedWidgetsKeepIndependentSelectionsAndRefreshActions() {
+        val manager = AppWidgetManager.getInstance(context)
+        val saved = Examples.data(now)
+        val other = saved.readings.single { it.account.provider == "claude" }.account
+        val byId = Widgets.providers.mapIndexed { index, type ->
+            val id = 42 + index
+            shadowOf(manager).addBoundWidget(id, AppWidgetProviderInfo().apply { provider = type.component(context) })
+            id to type
+        }.toMap()
+        val slots = Widgets.installed(context)
+        assertEquals(byId.keys, slots.map { it.id }.toSet())
+        val pins = byId.filterValues { it.xiaomi }.mapValues { Pin(other.id, "每周") }
+        val cache = WidgetCache.from(saved.copy(widgetPins = pins), slots, now)
+        for (slot in slots) {
+            val type = byId.getValue(slot.id)
+            assertEquals(type.wide, slot.wide)
+            assertEquals(type.xiaomi, slot.xiaomi)
+            val root = Widgets.views(context, slot, cache[slot.id], now).apply(context, FrameLayout(context))
+            assertEquals(if (type.xiaomi) "18%" else "73%", root.label(R.id.widget_value))
+            val action = Widgets.refreshIntent(context, slot, hasSources = true)
+            val intent = shadowOf(action).savedIntent
+            assertEquals(Widgets.REFRESH, intent.action)
+            assertEquals(type.xiaomi, action.isActivity)
+            assertEquals(!type.xiaomi, action.isBroadcast)
+            if (type.xiaomi) {
+                assertEquals(ComponentName(context, MainActivity::class.java), intent.component)
+                assertEquals(slot.id, intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1))
+            } else assertEquals(ComponentName(context, RefreshReceiver::class.java), intent.component)
+            val disconnected = Widgets.refreshIntent(context, slot, hasSources = false)
+            assertTrue(disconnected.isActivity)
+            assertEquals(Widgets.OPEN_USAGE, shadowOf(disconnected).savedIntent.action)
         }
     }
 }

@@ -1,6 +1,12 @@
 package io.github.tokenmonitor.mobile
 
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Process
+import android.os.SystemClock
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -10,6 +16,7 @@ import io.github.tokenmonitor.mobile.data.*
 import io.github.tokenmonitor.mobile.model.*
 import io.github.tokenmonitor.mobile.network.Gateway
 import io.github.tokenmonitor.mobile.widget.WidgetData
+import io.github.tokenmonitor.mobile.widget.WidgetSlot
 import io.github.tokenmonitor.mobile.widget.Widgets
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -109,12 +116,63 @@ class InDeviceTest {
         }
     }
 
+    @Suppress("DEPRECATION")
+    @Test fun systemDiscoversNativeWidgetsSeparatelyFromXiaomiWidgets() {
+        val appId = context.packageName
+        val prefix = "io.github.tokenmonitor.mobile.widget."
+        val layouts = mutableMapOf(
+            prefix + "QuotaWidget" to R.layout.widget_quota,
+            prefix + "UsageWidget" to R.layout.widget_usage,
+        )
+        val xiaomi = if (BuildConfig.FLAVOR == "xiaomi") mapOf(
+            prefix + "XiaomiQuotaWidget" to R.layout.widget_quota,
+            prefix + "XiaomiUsageWidget" to R.layout.widget_usage,
+        ) else emptyMap()
+        layouts.putAll(xiaomi)
+
+        fun receivers(action: String) = context.packageManager.queryBroadcastReceivers(
+            Intent(action).setPackage(appId), PackageManager.GET_META_DATA
+        ).associate { it.activityInfo.name to it.activityInfo }
+
+        val providers = receivers(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
+        assertEquals(layouts.keys, providers.keys)
+        assertEquals(xiaomi.keys, receivers("miui.appwidget.action.APPWIDGET_UPDATE").keys)
+        providers.forEach { (name, receiver) ->
+            val metadata = requireNotNull(receiver.metaData) { name }
+            assertTrue(name, metadata.getInt(AppWidgetManager.META_DATA_APPWIDGET_PROVIDER) != 0)
+            assertEquals(name, name in xiaomi, receiver.exported)
+            if (name in xiaomi) {
+                assertEquals(name, "$appId:widgetProvider", receiver.processName)
+                assertTrue(name, metadata.getBoolean("miuiWidget"))
+                assertEquals(name, "exposure", metadata.getString("miuiWidgetRefresh"))
+                assertEquals(name, 60_000, metadata.getInt("miuiWidgetRefreshMinInterval"))
+            } else {
+                assertEquals(name, appId, receiver.processName)
+                assertFalse(name, metadata.containsKey("miuiWidget"))
+                assertFalse(name, metadata.containsKey("miuiWidgetRefresh"))
+            }
+        }
+
+        // Package installation can finish just before AppWidgetService reindexes the providers.
+        val manager = requireNotNull(AppWidgetManager.getInstance(context))
+        fun homeWidgets() = manager.getInstalledProvidersForPackage(appId, Process.myUserHandle())
+            .filter { it.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN != 0 }
+            .associate { it.provider.className to it.initialLayout }
+        val deadline = SystemClock.elapsedRealtime() + 5_000
+        var discovered = homeWidgets()
+        while (discovered != layouts && SystemClock.elapsedRealtime() < deadline) {
+            SystemClock.sleep(100)
+            discovered = homeWidgets()
+        }
+        assertEquals(layouts, discovered)
+    }
+
     @Test fun remoteViewsCanInflateAndPopulateOnThisAndroidVersion() {
         val now = System.currentTimeMillis()
         val d = WidgetData.from(Examples.data(now), now)
         instrumentation.runOnMainSync {
             for (wide in listOf(false, true)) {
-                val root = Widgets.views(context, wide, d, now).apply(context, FrameLayout(context))
+                val root = Widgets.views(context, WidgetSlot(0, wide), d, now).apply(context, FrameLayout(context))
                 assertEquals("73%", root.findViewById<TextView>(R.id.widget_value).text.toString())
                 assertTrue(root.findViewById<View>(R.id.widget_refresh).hasOnClickListeners())
                 assertEquals("1.28M", root.findViewById<TextView>(R.id.widget_total).text.toString())

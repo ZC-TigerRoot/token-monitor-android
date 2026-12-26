@@ -195,7 +195,7 @@ internal fun WidgetSettings(data: Saved, now: Long, demo: Boolean, startId: Int,
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
         SubHeader("桌面小组件", onBack)
         AdaptivePanels(first = {
-            Text("桌面会显示用量与余额。可为每个组件单独选账户，点桌面组件上的服务名称即可修改。",
+            Text("这里添加的是安卓原生小组件。桌面会显示用量与余额，点卡片上的服务名称可为它单独选择账户。",
                 fontSize = 14.sp, color = colors.onSurfaceVariant, lineHeight = 22.sp)
             if (installed.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -233,7 +233,7 @@ internal fun WidgetSettings(data: Saved, now: Long, demo: Boolean, startId: Int,
                 }
             }
             if (demo) Notice("这是示例。连接自己的账户后即可添加到桌面。")
-            if (fallback) Notice("当前桌面不支持应用内添加，请长按桌面空白处，从小组件列表选择 Token Monitor。")
+            if (fallback) Notice("当前桌面未接受添加请求。请在系统桌面的「安卓小部件」中选择 Token Monitor Android。")
         }, second = {
             Section(slot?.let { "${it.label} 显示的额度" } ?: "默认显示的额度")
             if (widget.missingPin) Notice("所选额度暂不可用，请重新选择或等待下次刷新。", warn = true)
@@ -252,7 +252,7 @@ internal fun WidgetSettings(data: Saved, now: Long, demo: Boolean, startId: Int,
                 }
             }
             Section("澎湃 OS 添加方式")
-            Text("双指捏合桌面，选“添加小部件”，找到“安卓小部件”或“安卓原生小部件”，再选择 Token Monitor。部分版本的入口在列表底部或搜索页。不同机型的菜单可能不同。",
+            Text("若没有弹出添加确认，双指捏合桌面，点「添加小部件」，在「安卓小部件」或「安卓原生小部件」中找 Token Monitor Android。部分系统将入口放在列表底部或搜索页。小米专属卡片的展示另受小部件中心审核限制。",
                 color = colors.onSurfaceVariant, fontSize = 13.sp, lineHeight = 21.sp)
             Text("若后台更新延迟，可在系统设置中允许本应用后台运行。点按卡片打开应用，点刷新图标可请求更新。",
                 color = colors.onSurfaceVariant, fontSize = 13.sp, lineHeight = 21.sp)

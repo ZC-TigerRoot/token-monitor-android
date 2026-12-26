@@ -2,9 +2,11 @@
 
 [Token Monitor](https://github.com/Javis603/token-monitor) 的独立安卓客户端，支持 Android 8.0（API 26）及以上。使用 Kotlin、Jetpack Compose、WorkManager 和 Android AppWidget 编写。手机可连接原有 Hub、直接查询服务商额度，也可同时启用两种数据源。无需修改电脑端或部署额外中转服务。
 
-**[下载通用版 APK · 1.1.0](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v1.1.0/TokenMonitor-1.1.0.apk)**　·　[版本说明和全部附件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/tag/v1.1.0)　·　[SHA-256 校验文件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v1.1.0/SHA256SUMS.txt)
+**[下载通用版 APK · 1.1.1](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v1.1.1/TokenMonitor-1.1.1.apk)**　·　[小米实验版 APK](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v1.1.1/TokenMonitor-1.1.1-xiaomi-experimental.apk)　·　[版本说明和全部附件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/tag/v1.1.1)　·　[SHA-256 校验文件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v1.1.1/SHA256SUMS.txt)
 
-**从 1.0.0 升级时请保留旧版。** 1.1.0 使用新的包名和签名，安装后桌面显示「Token Monitor Android」。两个版本可以共存。请在新版重新连接账户和 Hub 并添加小组件，旧版的本机数据不会自动迁移。小米、Redmi 和 POCO 也推荐通用版。尚未在澎湃 OS 真机验证。
+**1.1.0 可直接覆盖升级，无需卸载。** 两款 1.1.1 都保留安卓原生 2×2 和 4×2 小组件，小米实验版另行注册两张小米专属卡片。若小米桌面搜索不到，请在应用内点 **设置 → 桌面小组件** 添加原生卡片。小米、Redmi 和 POCO 也推荐通用版。尚未在澎湃 OS 真机验证。
+
+1.0.0 的包名和签名与 1.1 系列不同。可保留旧版，在「Token Monitor Android」中重新连接账户和 Hub 并添加小组件。旧版数据不会自动迁移。
 
 **[安装、连接与澎湃 OS 桌面使用说明](USER_GUIDE.md)**　·　[接口与数据口径](docs/INTERFACES.md)　·　[构建与验证](docs/BUILD.md)
 
@@ -44,7 +46,7 @@
 | `app/src/main/java/io/github/tokenmonitor/mobile/model` | 用量、额度、每日记录、显示与离线示例 |
 | `app/src/main/java/io/github/tokenmonitor/mobile/ui` | 中文界面、连接编辑、趋势和组件管理 |
 | `app/src/main/java/io/github/tokenmonitor/mobile/widget` | 组件显示摘要、RemoteViews、刷新和交互 |
-| `app/src/standard`、`app/src/xiaomi` | 两种桌面组件注册方式和宽度适配 |
+| `app/src/standard`、`app/src/xiaomi` | 变体专属组件清单。原生组件在 `main` 中共用，小米组件独立注册 |
 | `app/src/test`、`app/src/androidTest`、`tools` | 自动化用例和上游联调工具 |
 
 ## 快速构建

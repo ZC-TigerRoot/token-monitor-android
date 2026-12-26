@@ -14,6 +14,8 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Keep the native component names and registration identical across both flavors. -->
+        <receiver android:name=".widget.RefreshReceiver" android:exported="false"/>
         <receiver android:name=".widget.UsageWidget" android:exported="false"
             android:label="@string/widget_usage">
             <intent-filter>

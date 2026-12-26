@@ -1,4 +1,0 @@
-<resources>
-    <!-- Xiaomi's 4 by 2 layout recommendation. -->
-    <dimen name="widget_usage_width">300dp</dimen>
-</resources>
