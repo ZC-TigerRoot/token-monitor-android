@@ -2,9 +2,11 @@
 
 [Token Monitor](https://github.com/Javis603/token-monitor) 的独立安卓客户端，支持 Android 8.0（API 26）及以上。使用 Kotlin、Jetpack Compose、WorkManager 和 Android AppWidget 编写。手机可连接原有 Hub、直接查询服务商额度，也可同时启用两种数据源。无需修改电脑端或部署额外中转服务。
 
-**[下载通用版 APK · 1.1.1](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v1.1.1/TokenMonitor-1.1.1.apk)**　·　[小米实验版 APK](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v1.1.1/TokenMonitor-1.1.1-xiaomi-experimental.apk)　·　[版本说明和全部附件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/tag/v1.1.1)　·　[SHA-256 校验文件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v1.1.1/SHA256SUMS.txt)
+**[下载通用版 APK · 1.1.2](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v1.1.2/TokenMonitor-1.1.2.apk)**　·　[小米实验版 APK · 1.1.2](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v1.1.2/TokenMonitor-1.1.2-xiaomi-experimental.apk)　·　[版本说明和全部附件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/tag/v1.1.2)　·　[SHA-256 校验文件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v1.1.2/SHA256SUMS.txt)
 
-**1.1.0 可直接覆盖升级，无需卸载。** 两款 1.1.1 都保留安卓原生 2×2 和 4×2 小组件，小米实验版另行注册两张小米专属卡片。若小米桌面搜索不到，请在应用内点 **设置 → 桌面小组件** 添加原生卡片。小米、Redmi 和 POCO 也推荐通用版。尚未在澎湃 OS 真机验证。
+**已安装 1.1.0 或 1.1.1 正式版的用户可直接覆盖升级，无需卸载。** 1.1.2 改进了 ChatGPT 设备码登录。授权后若因域名解析失败而无法验证额度，可在提示出现后 2 分钟内重试。桌面 2×2 卡片现在会居中显示为圆角正方形。
+
+两款安装包选装其一。大多数用户可选通用版，包括小米、Redmi 和 POCO 用户。若已使用小米专属卡片，请继续安装小米实验版。两款均可在 **设置 → 桌面小组件** 添加安卓原生 2×2 和 4×2 卡片。尚未在澎湃 OS 真机验证。
 
 1.0.0 的包名和签名与 1.1 系列不同。可保留旧版，在「Token Monitor Android」中重新连接账户和 Hub 并添加小组件。旧版数据不会自动迁移。
 
@@ -33,7 +35,7 @@
 
 ## 桌面小组件
 
-通过应用设置或启动器的小组件列表添加。点击卡片上的服务名称，为这张卡片单独选择账户和额度窗口。下图为示例数据的 RemoteViews 渲染，实际尺寸由启动器分配。
+通过应用设置或启动器的小组件列表添加。点击卡片上的服务名称，为这张卡片单独选择账户和额度窗口。下图使用示例数据。2×2 卡片按桌面分配区域的短边居中显示为圆角正方形，4×2 卡片铺满可用区域。
 
 <img src="docs/images/widget-2x2.png" width="160" alt="2×2 额度与用量"> <img src="docs/images/widget-4x2.png" width="344" alt="4×2 今日用量、估算费用和额度">
 

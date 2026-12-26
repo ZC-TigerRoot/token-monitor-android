@@ -1,0 +1,5 @@
+<!-- A size hint only. ImageView scales this 1:1 shape down to the available
+     bounds without allocating a bitmap or querying launcher size options. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <size android:width="1024dp" android:height="1024dp"/>
+</shape>

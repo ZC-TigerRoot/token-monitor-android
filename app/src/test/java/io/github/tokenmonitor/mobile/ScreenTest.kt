@@ -104,6 +104,9 @@ class ScreenTest {
         screen("quotas-dark")
         tap("设置")
         screen("settings-dark")
+        compose.onNodeWithText("桌面小组件").performScrollTo().performClick()
+        compose.onNodeWithText("2×2 额度与用量").assertIsDisplayed()
+        screen("widgets-dark")
     }
 
     @Test fun connectAndKeepPasswordOutOfUiState() {

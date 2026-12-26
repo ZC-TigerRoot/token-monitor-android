@@ -10,6 +10,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.*
 import org.junit.Test
+import java.net.UnknownHostException
 import java.util.Base64
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -21,6 +22,10 @@ class OAuthTest {
     private val usage = """{"rate_limit":{"primary_window":{"used_percent":26,"limit_window_seconds":18000}}}"""
     private val challenge = """{"user_code":"DEMO-1234","device_auth_id":"local-id","interval":"2"}"""
     private val approval = """{"authorization_code":"one+use","code_verifier":"proof/value"}"""
+    private fun loginApi(fake: Fixtures, pause: suspend (Long) -> Unit = {}) = object : Fetcher by Gateway(fake, { time }) {
+        override fun oauth() = ChatGptOAuth(fake, { time }, pause)
+    }
+
     private fun jwt(account: String, user: String = "user-one"): String {
         val payload = """{"https://api.openai.com/auth":{"chatgpt_account_id":"$account","chatgpt_user_id":"$user"}}"""
         return "header." + Base64.getUrlEncoder().withoutPadding().encodeToString(payload.toByteArray()) + ".test"
@@ -99,6 +104,106 @@ class OAuthTest {
         val problem = runCatching { ChatGptOAuth(fake, { time }) {}.login(source) {} }.exceptionOrNull()
         assertEquals(429, (problem as Problem).status)
         assertEquals(3, fake.calls.size)
+    }
+
+    @Test fun dnsRecoversDuringPollingAndUsageWithoutRestartingLogin() = runBlocking {
+        val store = InMemory()
+        val waits = mutableListOf<Long>()
+        var polls = 0
+        var checks = 0
+        val fake = Fixtures { query ->
+            assertTrue(store.saved.connections.isEmpty())
+            when {
+                query.url.endsWith("/usercode") -> challenge
+                query.url.endsWith("/deviceauth/token") -> when (++polls) {
+                    1 -> throw UnknownHostException("private network detail")
+                    2 -> throw Problem("pending", 403)
+                    else -> approval
+                }
+                query.url.endsWith("/oauth/token") -> """{"access_token":"signed-access","refresh_token":"signed-refresh"}"""
+                else -> {
+                    assertEquals("Bearer signed-access", query.headers["Authorization"])
+                    if (++checks <= 2) throw UnknownHostException("private network detail")
+                    usage
+                }
+            }
+        }
+        val codes = mutableListOf<String>()
+        Repository(store, loginApi(fake) { waits += it }).signIn(source) { codes += it }
+        assertEquals(listOf("DEMO-1234"), codes)
+        assertEquals(1, fake.calls.count { it.url.endsWith("/usercode") })
+        assertEquals(1, fake.calls.count { it.url.endsWith("/oauth/token") })
+        assertEquals(3, polls)
+        assertEquals(3, checks)
+        assertEquals(listOf(2000L, 2000L, 2000L, 2000L, 4000L), waits)
+        assertEquals("signed-refresh", store.saved.connections.single().source.refreshToken)
+    }
+
+    @Test fun persistentDnsFailuresIdentifyOnlyTheFixedDestinationAndNeverSave() = runBlocking {
+        for ((path, stage, count) in listOf(
+            Triple("/usercode", ChatGptOAuth.Step.CODE, 1),
+            Triple("/deviceauth/token", ChatGptOAuth.Step.POLL, 4),
+            Triple("/oauth/token", ChatGptOAuth.Step.EXCHANGE, 1),
+            Triple("/wham/usage", ChatGptOAuth.Step.USAGE, 4),
+        )) {
+            val store = InMemory()
+            val fake = Fixtures {
+                when {
+                    it.url.endsWith(path) -> throw UnknownHostException("private.internal/signed-access")
+                    it.url.endsWith("/usercode") -> challenge
+                    it.url.endsWith("/deviceauth/token") -> approval
+                    it.url.endsWith("/oauth/token") -> """{"access_token":"signed-access"}"""
+                    else -> error("Unexpected request")
+                }
+            }
+            val failure = runCatching { Repository(store, loginApi(fake)).signIn(source) {} }.exceptionOrNull()
+            val message = requireNotNull(failure).explain()
+            assertTrue(message.contains(stage.action))
+            assertTrue(message.contains(if (path == "/wham/usage") "chatgpt.com" else "auth.openai.com"))
+            assertFalse(message.contains("private.internal"))
+            assertFalse(message.contains("signed-access"))
+            assertEquals(count, fake.calls.count { it.url.endsWith(path) })
+            assertTrue(store.saved.connections.isEmpty())
+        }
+    }
+
+    @Test fun cancellationDuringBackoffStopsPollingAndHonoursTheServerInterval() = runBlocking {
+        val store = InMemory()
+        val fake = Fixtures {
+            if (it.url.endsWith("/usercode")) challenge.replace("\"2\"", "\"7\"")
+            else throw UnknownHostException()
+        }
+        val waits = mutableListOf<Long>()
+        val retry = CompletableDeferred<Unit>()
+        val api = loginApi(fake) {
+            waits += it
+            if (waits.size == 2) {
+                retry.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        val job = launch { Repository(store, api).signIn(source) {} }
+        withTimeout(2000) { retry.await() }
+        job.cancelAndJoin()
+        assertEquals(listOf(7000L, 7000L), waits)
+        assertEquals(2, fake.calls.size)
+        assertTrue(store.saved.connections.isEmpty())
+    }
+
+    @Test fun timeSpentAwayStillCountsAgainstTheDeviceCodeExpiry() = runBlocking {
+        val store = InMemory()
+        val fake = Fixtures {
+            if (it.url.endsWith("/usercode")) challenge.dropLast(1) + ""","expires_in":1}"""
+            else error("Must not poll after expiry")
+        }
+        var visible = true
+        val session = ChatGptOAuth.Session(awaitVisible = { if (!visible) awaitCancellation() })
+        val failure = runCatching {
+            Repository(store, loginApi(fake)).signIn(source, session) { visible = false }
+        }.exceptionOrNull()
+        assertEquals("设备码已过期，请重新登录", failure?.explain())
+        assertEquals(1, fake.calls.size)
+        assertTrue(store.saved.connections.isEmpty())
     }
 
     @Test fun rotatedTokensSurviveAQuotaFailureAndNeverReachUi() = runBlocking {

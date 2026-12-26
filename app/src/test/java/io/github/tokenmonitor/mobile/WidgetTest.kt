@@ -10,6 +10,7 @@ import android.graphics.Canvas
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ProgressBar
+import android.widget.RemoteViews
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import io.github.tokenmonitor.mobile.model.*
@@ -33,13 +34,19 @@ class WidgetTest {
     private val now = Instant.parse("2026-05-10T06:25:00Z").toEpochMilli()
     private val data = WidgetData.from(Examples.data(now), now)
 
-    private fun draw(wide: Boolean, w: Int, h: Int, d: WidgetData, imageName: String? = null): View {
+    private fun hosted(views: RemoteViews, w: Int, h: Int): View {
         val host = FrameLayout(context)
-        val view = Widgets.views(context, WidgetSlot(0, wide), d, now).apply(context, host)
+        val view = views.apply(context, host)
+        host.addView(view)
         val density = context.resources.displayMetrics.density
         fun spec(dp: Int) = View.MeasureSpec.makeMeasureSpec((dp * density).roundToInt(), View.MeasureSpec.EXACTLY)
-        view.measure(spec(w), spec(h))
-        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        host.measure(spec(w), spec(h))
+        host.layout(0, 0, host.measuredWidth, host.measuredHeight)
+        return view
+    }
+
+    private fun draw(wide: Boolean, w: Int, h: Int, d: WidgetData, imageName: String? = null): View {
+        val view = hosted(Widgets.views(context, WidgetSlot(0, wide), d, now), w, h)
         if (imageName != null) {
             val file = File("build/reports/screens/$imageName.png")
             file.parentFile!!.mkdirs()
@@ -52,9 +59,42 @@ class WidgetTest {
 
     private fun View.label(id: Int) = findViewById<TextView>(id).text.toString()
 
+    @Test fun compactCardAndPreviewStaySquareAndCenteredInRectangularCells() {
+        val compact = Widgets.views(context, WidgetSlot(0, false), data, now)
+        val preview = RemoteViews(context.packageName, R.layout.preview_quota)
+        for ((w, h) in listOf(140 to 158, 160 to 160, 160 to 155, 110 to 100, 164 to 226)) {
+            for (views in listOf(compact, preview)) {
+                val card = hosted(views, w, h)
+                val host = card.parent as FrameLayout
+                assertEquals(minOf(host.width, host.height), card.width)
+                assertEquals(card.width, card.height)
+                assertEquals((host.width - card.width) / 2, card.left)
+                assertEquals((host.height - card.height) / 2, card.top)
+                assertTrue(card.findViewById<View>(R.id.widget_lifetime).height > 0)
+            }
+        }
+        val wide = draw(true, 344, 154, data)
+        val host = wide.parent as FrameLayout
+        assertEquals(host.width, wide.width)
+        assertEquals(host.height, wide.height)
+    }
+
+    @Test fun settingsPreviewsShowRealDataWithoutLauncherActions() {
+        for (wide in listOf(false, true)) {
+            val preview = hosted(Widgets.content(context, wide, data, now), if (wide) 314 else 140, 158)
+            assertEquals("73%", preview.label(R.id.widget_value))
+            assertEquals("1.28M", preview.label(R.id.widget_total))
+            for (id in listOf(android.R.id.background, R.id.widget_refresh, R.id.widget_provider,
+                R.id.quota_part, R.id.usage_part)) {
+                assertFalse(preview.findViewById<View>(id).hasOnClickListeners())
+            }
+        }
+    }
+
     @Test fun actualRemoteViewsShowQuotaAndUsageWithTapTargets() {
         for (wide in listOf(false, true)) {
-            val view = draw(wide, if (wide) 344 else 160, 154, data, if (wide) "widget-4x2" else "widget-2x2")
+            val view = draw(wide, if (wide) 344 else 160, 160, data,
+                if (wide) "widget-4x2" else "widget-2x2")
             assertEquals("Codex", view.label(R.id.widget_provider))
             assertEquals("73%", view.label(R.id.widget_value))
             assertTrue(view.label(R.id.widget_meta).endsWith("重置"))
@@ -70,6 +110,24 @@ class WidgetTest {
                 assertEquals(compact(Examples.data(now).hub!!.allTime!!.tokens), view.label(R.id.widget_lifetime))
                 assertTrue(view.findViewById<View>(R.id.usage_part).height > 0)
             }
+        }
+    }
+
+    @Test fun compactCardFitsWeeklyResetAndLongTotalsInATallCell() {
+        val weekly = data.copy(
+            window = Window("每周", percentLeft = 37.0, resetsAt = Instant.parse("2027-01-03T06:25:00Z").toEpochMilli()),
+            tokens = 812_340_000, allTimeTokens = 8_910_000_000,
+        )
+        val card = draw(false, 140, 158, weekly, "widget-compact-weekly")
+        assertEquals("每周剩余", card.label(R.id.widget_window))
+        assertEquals("812.34M", card.label(R.id.widget_total))
+        assertEquals("8.91B", card.label(R.id.widget_lifetime))
+        for (id in listOf(R.id.widget_provider, R.id.widget_value, R.id.widget_window, R.id.widget_meta,
+            R.id.widget_usage_title, R.id.widget_total, R.id.widget_lifetime_title, R.id.widget_lifetime)) {
+            val text = card.findViewById<TextView>(id)
+            assertEquals(text.text.toString(), 1, text.lineCount)
+            assertEquals(text.text.toString(), 0, text.layout.getEllipsisCount(0))
+            assertTrue(text.text.toString(), text.layout.height <= text.height)
         }
     }
 
@@ -126,7 +184,7 @@ class WidgetTest {
         val pm = context.packageManager
         val xiaomi = BuildConfig.FLAVOR == "xiaomi"
         val app = pm.getApplicationInfo(context.packageName, PackageManager.GET_META_DATA)
-        assertEquals(if (xiaomi) 2 else 0, app.metaData?.getInt("miuiWidgetVersion") ?: 0)
+        assertEquals(if (xiaomi) 3 else 0, app.metaData?.getInt("miuiWidgetVersion") ?: 0)
         val refresh = pm.getReceiverInfo(ComponentName(context, RefreshReceiver::class.java), 0)
         assertFalse(refresh.exported)
         assertEquals(if (xiaomi) 4 else 2, Widgets.providers.size)

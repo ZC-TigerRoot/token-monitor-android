@@ -142,17 +142,27 @@ internal object Widgets {
     fun views(context: Context, slot: WidgetSlot, data: WidgetData, now: Long): RemoteViews {
         val wide = slot.wide
         fun open(action: String) = open(context, slot, action)
-        val layout = if (wide) R.layout.widget_usage else R.layout.widget_quota
-        return RemoteViews(context.packageName, layout).apply {
-            val window = data.window
+        return content(context, wide, data, now).apply {
             val usageOnly = !wide && data.usageOnly
             setOnClickPendingIntent(android.R.id.background, open(if (wide || usageOnly) OPEN_USAGE else OPEN_QUOTA))
             setOnClickPendingIntent(R.id.quota_part, open(if (usageOnly) OPEN_USAGE else OPEN_QUOTA))
             setOnClickPendingIntent(R.id.widget_provider, open(if (data.hasSources) SETUP else OPEN_USAGE))
-            val title = if (usageOnly) data.usageTitle(now) else data.provider.ifBlank { "剩余额度" }
-            setContentDescription(R.id.widget_provider, "$title，设置此小组件")
+            setContentDescription(R.id.widget_provider, "${data.title(wide, now)}，设置此小组件")
             setOnClickPendingIntent(R.id.widget_refresh, refreshIntent(context, slot, data.hasSources))
-            setTextViewText(R.id.widget_provider, title)
+            setOnClickPendingIntent(R.id.usage_part, open(if (wide || data.tokens != null) OPEN_USAGE else OPEN_QUOTA))
+        }
+    }
+
+    private fun WidgetData.title(wide: Boolean, now: Long) =
+        if (!wide && usageOnly) usageTitle(now) else provider.ifBlank { "剩余额度" }
+
+    // The in-app preview uses the same layout and data without any launcher actions.
+    fun content(context: Context, wide: Boolean, data: WidgetData, now: Long): RemoteViews {
+        val layout = if (wide) R.layout.widget_usage else R.layout.widget_quota
+        return RemoteViews(context.packageName, layout).apply {
+            val window = data.window
+            val usageOnly = !wide && data.usageOnly
+            setTextViewText(R.id.widget_provider, data.title(wide, now))
             val expired = window?.elapsed(now) == true
             setTextViewText(R.id.widget_value, when {
                 usageOnly -> compact(requireNotNull(data.tokens))
@@ -178,7 +188,6 @@ internal object Widgets {
             setViewVisibility(R.id.widget_meter, if (ratio != null) View.VISIBLE else View.GONE)
             if (ratio != null) setProgressBar(R.id.widget_meter, 1000, (ratio * 10).roundToInt(), false)
             if (wide) {
-                setOnClickPendingIntent(R.id.usage_part, open(OPEN_USAGE))
                 setTextViewText(R.id.widget_usage_title, data.usageTitle(now))
                 setTextViewText(R.id.widget_total, data.tokens?.let(::compact) ?: "—")
                 setTextViewText(R.id.widget_cost, if (data.tokens == null) "连接 Hub" else "估算 ${data.cost}")
@@ -187,7 +196,6 @@ internal object Widgets {
                 val lines = data.compactLines(now)
                 setViewVisibility(R.id.usage_part, if (lines.isEmpty()) View.GONE else View.VISIBLE)
                 setViewVisibility(R.id.widget_second, if (lines.size > 1) View.VISIBLE else View.GONE)
-                setOnClickPendingIntent(R.id.usage_part, open(if (data.tokens == null) OPEN_QUOTA else OPEN_USAGE))
                 setTextViewText(R.id.widget_usage_title, lines.firstOrNull()?.first.orEmpty())
                 setTextViewText(R.id.widget_total, lines.firstOrNull()?.second.orEmpty())
                 setTextViewText(R.id.widget_lifetime_title, lines.getOrNull(1)?.first.orEmpty())

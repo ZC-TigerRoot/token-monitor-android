@@ -1,6 +1,8 @@
 .gradle/
 .kotlin/
 .idea/
+.codex-attachments/
+/local-dev/
 *.iml
 local.properties
 build/
@@ -13,6 +15,8 @@ keystore.properties
 .env
 .DS_Store
 *.p12
+*.pfx
+*.dpapi
 *.pem
 *.pk8
 *.idsig

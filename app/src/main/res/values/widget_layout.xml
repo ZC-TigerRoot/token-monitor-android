@@ -1,0 +1,30 @@
+<resources>
+    <style name="CompactWidget">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_gravity">center</item>
+        <item name="android:gravity">center</item>
+        <item name="android:background">@drawable/widget_shape</item>
+    </style>
+
+    <!-- RemoteViews cannot use ConstraintLayout's dimensionRatio. Measure a
+         square in the host, then give the weighted rows those exact bounds. -->
+    <style name="CompactBounds">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:src">@drawable/widget_square_bounds</item>
+        <item name="android:adjustViewBounds">true</item>
+        <item name="android:visibility">invisible</item>
+    </style>
+
+    <style name="CompactContent">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_alignStart">@id/widget_bounds</item>
+        <item name="android:layout_alignEnd">@id/widget_bounds</item>
+        <item name="android:layout_alignTop">@id/widget_bounds</item>
+        <item name="android:layout_alignBottom">@id/widget_bounds</item>
+        <item name="android:paddingHorizontal">10dp</item>
+        <item name="android:paddingVertical">6dp</item>
+    </style>
+</resources>

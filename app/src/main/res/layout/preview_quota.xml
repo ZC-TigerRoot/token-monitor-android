@@ -1,9 +1,10 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="@drawable/widget_shape" android:orientation="vertical" android:gravity="center_vertical"
-    android:paddingHorizontal="10dp" android:paddingVertical="6dp">
-    <include layout="@layout/preview_ratio" android:layout_width="match_parent"
-        android:layout_height="0dp" android:layout_weight="4.8"/>
-    <include layout="@layout/widget_totals" android:layout_width="match_parent"
-        android:layout_height="0dp" android:layout_weight="2.15"/>
-</LinearLayout>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background" style="@style/CompactWidget">
+    <ImageView android:id="@+id/widget_bounds" style="@style/CompactBounds" android:importantForAccessibility="no"/>
+    <LinearLayout style="@style/CompactContent" android:orientation="vertical">
+        <include layout="@layout/preview_ratio" android:layout_width="match_parent"
+            android:layout_height="0dp" android:layout_weight="4.8"/>
+        <include layout="@layout/widget_totals" android:layout_width="match_parent"
+            android:layout_height="0dp" android:layout_weight="2.15"/>
+    </LinearLayout>
+</RelativeLayout>

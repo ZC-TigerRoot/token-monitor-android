@@ -1,5 +1,5 @@
 <resources>
-    <dimen name="widget_radius">12.67dp</dimen>
+    <dimen name="widget_radius">22dp</dimen>
     <!-- Legacy launchers infer the number of cells from dp and extra padding. -->
     <dimen name="widget_usage_width">250dp</dimen>
 </resources>

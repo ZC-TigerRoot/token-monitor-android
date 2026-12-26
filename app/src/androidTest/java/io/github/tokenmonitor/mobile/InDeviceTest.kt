@@ -1,5 +1,6 @@
 package io.github.tokenmonitor.mobile
 
+import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
@@ -8,7 +9,6 @@ import android.content.pm.PackageManager
 import android.os.Process
 import android.os.SystemClock
 import android.view.View
-import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -170,9 +170,26 @@ class InDeviceTest {
     @Test fun remoteViewsCanInflateAndPopulateOnThisAndroidVersion() {
         val now = System.currentTimeMillis()
         val d = WidgetData.from(Examples.data(now), now)
+        val installed = AppWidgetManager.getInstance(context)
+            .getInstalledProvidersForPackage(context.packageName, Process.myUserHandle())
         instrumentation.runOnMainSync {
-            for (wide in listOf(false, true)) {
-                val root = Widgets.views(context, WidgetSlot(0, wide), d, now).apply(context, FrameLayout(context))
+            for (provider in Widgets.providers) {
+                val wide = provider.wide
+                val slot = WidgetSlot(0, wide, provider.xiaomi)
+                val host = AppWidgetHostView(context)
+                host.setAppWidget(slot.id, installed.single { it.provider == provider.component(context) })
+                host.updateAppWidget(Widgets.views(context, slot, d, now))
+                val density = context.resources.displayMetrics.density
+                val width = ((if (wide) 314 else 140) * density).toInt()
+                val height = (158 * density).toInt()
+                fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+                host.measure(exact(width + host.paddingLeft + host.paddingRight),
+                    exact(height + host.paddingTop + host.paddingBottom))
+                host.layout(0, 0, host.measuredWidth, host.measuredHeight)
+                val root = host.findViewById<View>(android.R.id.background)
+                assertEquals(width, root.width)
+                assertEquals(if (wide) height else width, root.height)
+                assertEquals(host.paddingTop + (height - root.height) / 2, root.top)
                 assertEquals("73%", root.findViewById<TextView>(R.id.widget_value).text.toString())
                 assertTrue(root.findViewById<View>(R.id.widget_refresh).hasOnClickListeners())
                 assertEquals("1.28M", root.findViewById<TextView>(R.id.widget_total).text.toString())

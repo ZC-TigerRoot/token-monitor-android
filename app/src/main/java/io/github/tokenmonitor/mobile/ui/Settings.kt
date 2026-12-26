@@ -13,6 +13,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -206,22 +207,10 @@ internal fun WidgetSettings(data: Saved, now: Long, demo: Boolean, startId: Int,
                     }
                 }
             }
-            if (slot?.wide != false) CardBody {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(widget.usageTitle(now), fontSize = 12.sp, color = colors.onSurfaceVariant)
-                        Text(widget.tokens?.let(::compact) ?: "—", fontFamily = digits, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-                        Text(widget.cost.ifBlank { "请连接 Hub" }, color = colors.primary, fontSize = 13.sp)
-                    }
-                    VerticalDivider(Modifier.height(72.dp).padding(horizontal = 14.dp), color = colors.outlineVariant)
-                    QuotaPreview(widget, now, Modifier.weight(1f))
-                }
-            }
+            if (slot?.wide != false) WidgetPreview(widget, now, Modifier.fillMaxWidth(), wide = true)
             if (!demo && slot == null) Secondary("添加 4×2 用量总览", icon = R.drawable.ic_plus) { fallback = !Widgets.pin(context, true) }
             if (slot?.wide != true) Row(verticalAlignment = Alignment.CenterVertically) {
-                CardBody(Modifier.weight(1f), padding = 12.dp) {
-                    QuotaPreview(widget, now, Modifier.fillMaxWidth(), compact = true)
-                }
+                WidgetPreview(widget, now, Modifier.weight(1f), wide = false)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1.1f)) {
                     Text("2×2 额度与用量", fontWeight = FontWeight.Bold, fontSize = 16.sp)
@@ -261,27 +250,14 @@ internal fun WidgetSettings(data: Saved, now: Long, demo: Boolean, startId: Int,
 }
 
 @Composable
-private fun QuotaPreview(widget: WidgetData, now: Long, modifier: Modifier, compact: Boolean = false) {
-    val usageOnly = compact && widget.usageOnly
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(if (usageOnly) widget.usageTitle(now) else widget.provider.ifBlank { "剩余额度" }, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(if (usageOnly) compact(requireNotNull(widget.tokens)) else widget.window?.takeUnless { it.elapsed(now) }?.headline(true) ?: "—", fontSize = 24.sp, fontFamily = digits,
-            fontWeight = FontWeight.Bold, color = colors.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        val window = widget.window
-        window?.meterValue?.takeIf { window.meter && !window.elapsed(now) }?.let { Meter(it, colors.primary, 5.dp) }
-        Text(if (usageOnly) "估算 ${widget.cost}" else window?.caption() ?: "暂无额度", fontSize = 11.sp, color = colors.onSurfaceVariant)
-        Text(if (usageOnly) widget.syncTime(now) else widget.quotaMeta(now), fontSize = 10.sp, color = colors.onSurfaceVariant, maxLines = 1)
-        if (compact) {
-            val lines = widget.compactLines(now)
-            if (lines.isNotEmpty()) HorizontalDivider(color = colors.outlineVariant)
-            for ((label, value) in lines) Row(Modifier.fillMaxWidth()) {
-                Text(label, fontSize = 10.sp, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f), maxLines = 1,
-                    overflow = TextOverflow.Ellipsis)
-                Text(value, fontSize = 11.sp, fontFamily = digits, fontWeight = FontWeight.Bold, maxLines = 1)
-            }
-        }
-    }
+private fun WidgetPreview(widget: WidgetData, now: Long, modifier: Modifier, wide: Boolean) {
+    val context = LocalContext.current
+    val content = remember(context, widget, now, wide) { Widgets.content(context, wide, widget, now) }
+    AndroidView(
+        modifier = modifier.aspectRatio(if (wide) 2.2f else 1f),
+        factory = { content.apply(it, null) },
+        update = { content.reapply(it.context, it) },
+    )
 }
 
 @Composable

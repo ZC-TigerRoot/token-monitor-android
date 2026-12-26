@@ -79,14 +79,21 @@ internal class Repository(
         expose()
     }
 
-    suspend fun signIn(draft: Source, showCode: (String) -> Unit) {
+    suspend fun signIn(
+        draft: Source, session: ChatGptOAuth.Session = ChatGptOAuth.Session(), showCode: (String) -> Unit,
+    ) {
         require(draft.service == Service.CODEX)
-        val source = api.oauth().login(draft, showCode)
+        val oauth = api.oauth()
+        val source = oauth.login(draft, session, showCode)
         currentCoroutineContext().ensureActive()
-        connect(source)
+        connect(source) { selected -> oauth.verifyUsage(session) { verify(selected) } }
     }
 
-    suspend fun connect(draft: Source): Unit = withContext(Dispatchers.IO) {
+    private suspend fun verify(source: Source) = permits.withPermit { api.fetch(source, null) }
+
+    suspend fun connect(draft: Source) = connect(draft, ::verify)
+
+    private suspend fun connect(draft: Source, check: suspend (Source) -> Snapshot): Unit = withContext(Dispatchers.IO) {
         load()
         val before = lock.withLock {
             checkReady()
@@ -100,7 +107,7 @@ internal class Repository(
             if (!value.sameDestination(before)) throw Problem("地址或账户已更换，请重新填写密钥")
             value
         } else draft.normalized()
-        val snapshot = permits.withPermit { api.fetch(selected, null) }
+        val snapshot = check(selected)
         currentCoroutineContext().ensureActive()
         lock.withLock {
             // A removed or replaced source must not be revived by a late connection check.
