@@ -2,13 +2,13 @@
 
 [Token Monitor](https://github.com/Javis603/token-monitor) 的独立安卓客户端，支持 Android 8.0（API 26）及以上。使用 Kotlin、Jetpack Compose、WorkManager 和 Android AppWidget 编写。手机可连接原有 Hub、直接查询服务商额度，也可同时启用两种数据源。无需修改电脑端或部署额外中转服务。
 
-**[下载通用版 APK · 1.1.2](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v1.1.2/TokenMonitor-1.1.2.apk)**　·　[小米实验版 APK · 1.1.2](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v1.1.2/TokenMonitor-1.1.2-xiaomi-experimental.apk)　·　[版本说明和全部附件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/tag/v1.1.2)　·　[SHA-256 校验文件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v1.1.2/SHA256SUMS.txt)
+**[下载通用版 APK · 1.2.0](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v1.2.0/TokenMonitor-1.2.0.apk)**　·　[小米实验版 APK · 1.2.0](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v1.2.0/TokenMonitor-1.2.0-xiaomi-experimental.apk)　·　[版本说明和全部附件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/tag/v1.2.0)　·　[SHA-256 校验文件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v1.2.0/SHA256SUMS.txt)
 
-**已安装 1.1.0 或 1.1.1 正式版的用户可直接覆盖升级，无需卸载。** 1.1.2 改进了 ChatGPT 设备码登录。授权后若因域名解析失败而无法验证额度，可在提示出现后 2 分钟内重试。桌面 2×2 卡片现在会居中显示为圆角正方形。
+**已安装 1.1.0、1.1.1 或 1.1.2 正式版的用户可直接覆盖升级，无需卸载。** 1.2.0 增加了平板 4×2 小组件展开布局、Hub 明细、月报和年度热力图。连接私有 Hub 后，可在手机上查看各项目的费用、会话的上下文占用和下一次订阅续费日期。
 
 两款安装包选装其一。大多数用户可选通用版，包括小米、Redmi 和 POCO 用户。若已使用小米专属卡片，请继续安装小米实验版。两款均可在 **设置 → 桌面小组件** 添加安卓原生 2×2 和 4×2 卡片。尚未在澎湃 OS 真机验证。
 
-1.0.0 的包名和签名与 1.1 系列不同。可保留旧版，在「Token Monitor Android」中重新连接账户和 Hub 并添加小组件。旧版数据不会自动迁移。
+1.0.0 的包名和签名与 1.2.0 不同。可保留旧版，在「Token Monitor Android」中重新连接账户和 Hub 并添加小组件。旧版数据不会自动迁移。
 
 **[安装、连接与澎湃 OS 桌面使用说明](USER_GUIDE.md)**　·　[接口与数据口径](docs/INTERFACES.md)　·　[构建与验证](docs/BUILD.md)
 
@@ -22,7 +22,9 @@
 
 ## 功能
 
-**当前源码新增 Hub 明细。** 下载区的 1.1.2 正式包尚未包含这些变化。可以在调试版选择「先看离线演示」，体验以下页面。
+### 1.2.0 新功能
+
+首次打开时可选择「先看离线演示」。实际可见的明细取决于设备上报内容和服务商支持情况。
 
 - **明细** 支持搜索今日和本月会话，查看项目排行、工具与模型交叉统计、设备诊断和订阅账单日历。部分周期需要电脑端同步分页数据。
 - **实时任务** 展示上下文占比和平均输出速度。点开后可查看输入、输出、缓存读写、推理用量和计费调用。4×2 组件可选显示最高上下文占比。
@@ -54,9 +56,11 @@
 
 <img src="docs/images/widget-2x2.png" width="160" alt="2×2 额度与用量"> <img src="docs/images/widget-4x2.png" width="344" alt="4×2 今日用量、估算费用和额度">
 
-**4×2 展开视图（当前源码）**　桌面分配的区域达到 420 × 190 dp 时，卡片自动补充本月和累计 Token、对应的估算费用，以及同一账户的另一个有效额度窗口。缺少的项目自动隐藏。
+**4×2 展开视图**　桌面分配的区域达到 420 × 190 dp 时，卡片自动补充本月和累计 Token、对应的估算费用，以及同一账户的另一个有效额度窗口。缺少的项目自动隐藏。
 
 <img src="docs/images/widget-4x2-tablet.png" width="600" alt="平板上的 4×2 用量总览，同时显示今日、本月、累计用量以及 5 小时和每周额度">
+
+[深色模式示例](docs/images/widget-4x2-tablet-night.png)　·　[平板上的小组件设置与预览](docs/images/tablet-widgets.png)
 
 ## 项目结构
 
