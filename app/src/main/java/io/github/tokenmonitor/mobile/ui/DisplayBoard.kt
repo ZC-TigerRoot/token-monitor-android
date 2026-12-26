@@ -316,7 +316,7 @@ private fun BoardSide(data: Saved, choice: Choice?, choices: List<Choice>, now: 
                         if (tasks.isEmpty()) Text(data.taskMessage(), color = colors.onSurfaceVariant,
                             fontSize = if (dense) 12.sp else 15.sp, modifier = Modifier.padding(top = 8.dp))
                         LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = gap)) {
-                            items(tasks) { task -> TaskLine(task, dense) }
+                            items(tasks) { task -> TaskLine(task, dense, now) }
                         }
                     }
                 }

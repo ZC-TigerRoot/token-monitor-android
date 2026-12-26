@@ -14,12 +14,18 @@ data class LiveTask(
     val status: TaskStatus,
     val observedAt: Long,
     val expiresAt: Long,
+    val session: SessionRecord? = null,
 )
 
 fun Saved.visibleTasks(now: Long): List<LiveTask> {
     if (server?.source?.publicStats != false || !server?.error.isNullOrBlank()) return emptyList()
     return hub?.tasks.orEmpty().filter { now in it.observedAt until it.expiresAt }
 }
+
+/** The launcher may show one opt-in percentage, never a task, title, model, project or host. */
+fun Saved.widgetContextPercent(now: Long): Double? = if (!widgetContext) null else visibleTasks(now)
+    .filter { it.status != TaskStatus.RECENT }
+    .mapNotNull { it.session?.contextPercent }.maxOrNull()
 
 const val HUB_PUSH = -1
 val Saved.hubCadence get() = if (hubSeconds == HUB_PUSH && server?.source?.publicStats == true) 15 else hubSeconds

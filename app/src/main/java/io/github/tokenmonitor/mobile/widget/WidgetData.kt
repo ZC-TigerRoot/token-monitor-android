@@ -20,6 +20,7 @@ internal data class WidgetData(
     val monthTokens: Long? = null,
     val allTimeTokens: Long? = null,
     val secondary: Window? = null,
+    val contextPercent: Double? = null,
 ) {
     companion object {
         fun from(saved: Saved, now: Long): WidgetData {
@@ -42,6 +43,7 @@ internal data class WidgetData(
                 observedAt = read?.account?.updated ?: read?.connection?.snapshot?.fetchedAt,
                 quotaError = read?.cached == true,
                 missingPin = saved.pin != null && choice == null,
+                contextPercent = saved.widgetContextPercent(now),
             )
         }
     }

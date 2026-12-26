@@ -1,8 +1,6 @@
 package io.github.tokenmonitor.mobile.network
 
-import io.github.tokenmonitor.mobile.model.LiveTask
-import io.github.tokenmonitor.mobile.model.TaskStatus
-import io.github.tokenmonitor.mobile.model.displayName
+import io.github.tokenmonitor.mobile.model.*
 import kotlinx.serialization.json.JsonObject
 
 // Upstream sessionLive.js uses a 30 s activity lease and a 10 min fallback window.
@@ -10,11 +8,40 @@ import kotlinx.serialization.json.JsonObject
 private const val LIVE_MS = 30_000L
 private const val RECENT_MS = 600_000L
 private val controls = Regex("[\\p{Cc}\\p{Cf}\\s]+")
-private fun String.singleLine() = replace(controls, " ").trim().take(80)
+internal fun String.singleLine() = replace(controls, " ").trim().take(160)
 
-internal fun taskFromSession(row: JsonObject, overlay: JsonObject?, host: String, now: Long): LiveTask? {
+internal fun sessionRecord(key: String, row: JsonObject, host: String, deviceId: String = ""): SessionRecord? {
     if (row.flag("archived") == true || row.flag("deleted") == true || row.flag("sourceDeleted") == true) return null
     val client = row.text("client").singleLine().ifEmpty { return null }
+    val models = breakdown(row.child("models"), row.child("modelCosts"), components = row.child("modelTokenComponents"))
+    val model = row.text("latestModel").ifBlank { models.firstOrNull()?.name.orEmpty() }.singleLine()
+    val title = row.text("title", "sessionTitle", "projectLabel").singleLine().ifBlank { displayName(client) }
+    val total = row.count("totalTokens") ?: row.count("tokens")
+    val input = row.count("inputTokens")
+    val output = row.count("outputTokens")
+    val read = row.count("cacheReadTokens")
+    val write = row.count("cacheWriteTokens")
+    val rest = total?.let { TokenParts.fromTotal(it, output, read, write, null)?.input }
+    val unknown = if (rest != null && input != null) (rest - input).coerceAtLeast(0) else null
+    val split = TokenParts(input, output, read, write, unknown, row.count("reasoningTokens"))
+        .takeIf { input != null || output != null || read != null || write != null || it.reasoning != null }
+    val cache = row.child("promptCache")
+    return SessionRecord(
+        key, client, title, model, host.singleLine(), total, row.text("projectLabel").singleLine(),
+        row.num("costUsd", "cost"), row.count("unpricedTokens") ?: 0, row.count("messageCount"),
+        row.time("startedAt"), row.time("lastUsedAt"), row.flag("turnEnded"),
+        row.text("reasoningEffort").singleLine(), row.count("contextTokens"), row.count("contextWindow"),
+        split, row.timing(), cache?.time("observedAt"), cache?.count("ttlSeconds"),
+        models, breakdown(row.child("providers")), row.text("sessionKind") == "background-review", deviceId,
+    )
+}
+
+internal fun taskFromSession(
+    row: JsonObject, overlay: JsonObject?, host: String, now: Long,
+    record: SessionRecord? = sessionRecord(row.text("sessionId"), row, host),
+): LiveTask? {
+    if (row.flag("archived") == true || row.flag("deleted") == true || row.flag("sourceDeleted") == true) return null
+    val client = record?.client ?: return null
     val live = listOfNotNull(overlay, row.child("liveActivity"))
         .filter { (it.time("observedAt") ?: Long.MAX_VALUE) <= now }
         .maxByOrNull { it.time("observedAt")!! }
@@ -47,10 +74,5 @@ internal fun taskFromSession(row: JsonObject, overlay: JsonObject?, host: String
             else -> TaskStatus.RECENT
         }
     }
-    val model = row.text("latestModel").ifBlank {
-        row.child("models")?.entries?.maxByOrNull { it.value.count() ?: 0 }?.key.orEmpty()
-    }.singleLine()
-    val title = row.text("title", "sessionTitle", "projectLabel").singleLine().ifBlank { displayName(client) }
-    return LiveTask(client, title, model, host.singleLine(), row["totalTokens"].count() ?: row["tokens"].count(),
-        status, stamp, expires)
+    return LiveTask(client, record.title, record.model, record.device, record.tokens, status, stamp, expires, record)
 }

@@ -83,14 +83,23 @@ internal object Wallets {
             account && spend.today == null -> "当前站点或令牌未提供今日消费"
             else -> ""
         }
-        return Quota(listOf(value), if (account) "账户" else "令牌", spend.takeIf { it.meaningful }, note)
+        val info = if (account) AccountInfo(requests = data.count("request_count"), group = data.text("group"))
+            .takeIf { it.requests != null || it.group.isNotEmpty() } else null
+        return Quota(listOf(value), if (account) "账户" else "令牌", spend.takeIf { it.meaningful }, note, info)
     }
 
     fun sub2api(me: JsonObject, month: JsonObject?, all: JsonObject?): Quota {
         fun data(body: JsonObject?) = body?.takeIf { it.num("code") == 0.0 }?.child("data")
         val amount = data(me)?.num("balance") ?: throw Problem("Sub2API 未返回有效的账户余额")
         val spend = Spend("USD", month = data(month)?.num("total_actual_cost"), lifetime = data(all)?.num("total_actual_cost"))
-        return Quota(listOf(credit(amount, "USD")), spend = spend.takeIf { it.meaningful })
+        val stats = data(month)?.let {
+            ProviderUsage("month", it.count("total_requests"), null, null, it.count("total_input_tokens"),
+                it.count("total_output_tokens"), it.count("total_cache_read_tokens"),
+                it.count("total_cache_creation_tokens"), it.count("total_tokens"), it.num("total_cost"),
+                it.num("total_actual_cost"), it.num("average_duration_ms"))
+        }
+        return Quota(listOf(credit(amount, "USD")), spend = spend.takeIf { it.meaningful },
+            info = stats?.let { AccountInfo(currency = "USD", usage = it) })
     }
 
     fun custom(body: JsonObject, mapping: Mapping): Quota {

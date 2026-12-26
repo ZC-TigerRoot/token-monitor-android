@@ -181,7 +181,7 @@ private fun SettingRow(icon: Int, title: String, detail: String, enabled: Boolea
 
 @Composable
 internal fun WidgetSettings(data: Saved, now: Long, demo: Boolean, startId: Int, onBack: () -> Unit,
-                            pin: (Int, Pin?) -> Unit) {
+                            pin: (Int, Pin?) -> Unit, showContext: (Boolean) -> Unit) {
     val context = LocalContext.current
     var target by rememberSaveable(startId) { mutableIntStateOf(startId) }
     var installed by remember { mutableStateOf(emptyList<WidgetSlot>()) }
@@ -238,6 +238,15 @@ internal fun WidgetSettings(data: Saved, now: Long, demo: Boolean, startId: Int,
                     val subtitle = listOf(if (entry.fromHub) "同步" else "直查", account.label, account.plan,
                         choice.window.headline(true)).filter { it.isNotBlank() }.joinToString(" · ")
                     ChoiceRow("${account.title} · ${choice.window.name}", subtitle, choicePin == choice.pin, !demo) { pin(activeId, choice.pin) }
+                }
+            }
+            if (data.server?.source?.publicStats == false) CardBody {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(end = 10.dp)) {
+                        Text("4×2 显示上下文占用", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Caption("所有宽卡片显示上次同步时运行或等待任务中的最高占比。不显示任务名。")
+                    }
+                    Switch(checked = data.widgetContext, onCheckedChange = showContext, enabled = !demo)
                 }
             }
             Section("澎湃 OS 添加方式")

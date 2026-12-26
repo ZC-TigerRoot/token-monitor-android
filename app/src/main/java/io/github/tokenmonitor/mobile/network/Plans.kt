@@ -10,6 +10,7 @@ internal data class Quota(
     val plan: String = "",
     val spend: Spend? = null,
     val notice: String = "",
+    val info: AccountInfo? = null,
 )
 
 internal object Plans {
@@ -49,10 +50,13 @@ internal object Plans {
             if (unlimited || (balance != null && (balance > 0 || credits.flag("has_credits") == true || credits.flag("hasCredits") == true)))
                 windows += credit(balance, "CREDITS", "积分", unlimited = unlimited)
         }
-        return Quota(windows, body.text("plan_type", "planType").replaceFirstChar { it.uppercase() })
+        val resets = (body.child("rateLimitResetCredits", "rate_limit_reset_credits")
+            ?: main?.child("rateLimitResetCredits", "rate_limit_reset_credits"))?.resetCredits()
+        return Quota(windows, body.text("plan_type", "planType").replaceFirstChar { it.uppercase() },
+            info = resets?.let { AccountInfo(credits = it) })
     }
 
-    fun claude(body: JsonObject): Quota {
+    fun claude(body: JsonObject, now: Long = System.currentTimeMillis()): Quota {
         val windows = mutableListOf<Window>()
         fun add(data: JsonObject?, name: String) {
             val used = data?.num("usedPercent", "used_percent", "utilization", "percent") ?: return
@@ -87,7 +91,12 @@ internal object Plans {
             if (used != null) windows += window("额外消费", used = used, limit = cap, currency = currency,
                 metric = Metric.SPEND, meter = cap != null)
         }
-        return Quota(windows)
+        val grants = body.child("cedar_ember")?.resetCredits()?.grants.orEmpty().filter {
+            (it.left ?: 0) > 0 && (it.ends == null || it.ends > now)
+        }
+        val dates = grants.mapNotNull { it.ends }.distinct().sorted()
+        return Quota(windows, info = if (grants.isEmpty()) null else AccountInfo(
+            credits = ResetCredits(grants.sumOf { it.left ?: 0 }, dates.firstOrNull(), dates, grants)))
     }
 
     fun copilot(body: JsonObject): Quota {

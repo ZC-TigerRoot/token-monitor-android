@@ -192,6 +192,9 @@ internal object Widgets {
                 setTextViewText(R.id.widget_total, data.tokens?.let(::compact) ?: "—")
                 setTextViewText(R.id.widget_cost, if (data.tokens == null) "连接 Hub" else "估算 ${data.cost}")
                 setTextViewText(R.id.widget_sync, data.syncTime(now))
+                val usage = data.contextPercent?.takeIf { !data.hubError && data.hubAt?.localDate() == now.localDate() }
+                setViewVisibility(R.id.widget_context, if (usage == null) View.GONE else View.VISIBLE)
+                setTextViewText(R.id.widget_context, usage?.let { "上次上下文 ${percent(it)}" })
             } else {
                 val lines = data.compactLines(now)
                 setViewVisibility(R.id.usage_part, if (lines.isEmpty()) View.GONE else View.VISIBLE)

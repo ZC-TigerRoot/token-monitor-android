@@ -16,6 +16,7 @@ internal fun interface Fetcher {
     suspend fun live(source: Source, previous: Snapshot?) = fetch(source, previous)
     fun oauth(): ChatGptOAuth = throw Problem("当前环境不支持 ChatGPT 登录")
     fun events(source: Source): Flow<Snapshot> = emptyFlow()
+    fun hubReader(source: Source): HubReader = throw Problem("当前连接不支持 Hub 明细")
 }
 
 internal class Gateway(
@@ -23,6 +24,7 @@ internal class Gateway(
     private val now: () -> Long = System::currentTimeMillis,
 ) : Fetcher {
     override fun oauth() = ChatGptOAuth(transport, now)
+    override fun hubReader(source: Source) = HubReader(transport, source)
 
     override fun events(source: Source): Flow<Snapshot> {
         if (!source.service.isHub || source.publicStats) return emptyFlow()
@@ -52,6 +54,7 @@ internal class Gateway(
             windows = result.windows.filter { it.meaningful },
             spend = result.spend,
             updated = instant,
+            info = result.info,
         )
         if (!account.hasReading && !(selected.service == Service.CODINGPASS && result.notice.isNotBlank()))
             throw Problem("接口未返回可识别的额度，请检查套餐、密钥类型或字段映射")
@@ -77,7 +80,7 @@ private class Direct(
             if (source.accountId.isBlank()) bearer else bearer + ("ChatGPT-Account-Id" to source.accountId)))
         Service.CODINGPASS -> CodingPass.query(transport, source.secret, verify)
         Service.CLAUDE -> Plans.claude(request("https://api.anthropic.com/api/oauth/usage?cedar_ember=1",
-            bearer + ("anthropic-beta" to "oauth-2025-04-20")))
+            bearer + ("anthropic-beta" to "oauth-2025-04-20")), now)
         Service.COPILOT -> Plans.copilot(request("https://api.github.com/copilot_internal/user", mapOf(
             "Authorization" to "token ${source.secret}",
             "Editor-Version" to "vscode/1.96.2",

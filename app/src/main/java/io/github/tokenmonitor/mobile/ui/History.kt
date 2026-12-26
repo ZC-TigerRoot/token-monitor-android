@@ -3,27 +3,29 @@ package io.github.tokenmonitor.mobile.ui
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.tokenmonitor.mobile.R
+import io.github.tokenmonitor.mobile.data.Repository
 import io.github.tokenmonitor.mobile.model.*
+import io.github.tokenmonitor.mobile.network.validDate
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun History(data: Saved, now: Long, connect: () -> Unit) {
+internal fun History(
+    data: Saved, now: Long, connect: () -> Unit, repo: Repository, demo: Boolean,
+    refresh: Int, openRange: (String, String) -> Unit,
+) {
     val hub = data.hub
     if (hub == null) {
         Box(Modifier.fillMaxWidth().padding(18.dp)) {
@@ -33,155 +35,249 @@ internal fun History(data: Saved, now: Long, connect: () -> Unit) {
         return
     }
     val today = now.localDate()
-    val calendar = remember(hub) { hub.calendar().associateBy { LocalDate.parse(it.date) } }
-    val earliest = calendar.keys.minOrNull() ?: today
-    var range by rememberSaveable { mutableIntStateOf(0) }
-    val span = if (range == 0) 7L else 30L
-    var page by rememberSaveable { mutableIntStateOf(0) }
-    var metric by rememberSaveable { mutableIntStateOf(0) }
-    var detail by remember { mutableStateOf<Day?>(null) }
-    val end = maxOf(today, LocalDate.parse(hub.date)).minusDays(span * page)
-    val start = end.minusDays(span - 1L)
-    val values = remember(calendar, end, start) { (0L until span).map { i -> start.plusDays(i) to calendar[start.plusDays(i)] } }
-    val available = values.mapNotNull { it.second }
-    val tokens = available.sumOf { it.usage.tokens }
-    val knownCosts = available.mapNotNull { it.usage.cost }
-    val hasUnpriced = available.any { it.usage.unpriced > 0 || it.usage.cost == null }
-    val totalCost = knownCosts.takeIf { it.isNotEmpty() }?.sum()
-    val fmt = DateTimeFormatter.ofPattern(if (start.year == today.year) "M 月 d 日" else "yy/MM/dd")
-    AdaptiveFeed(first = {
-        item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Segments(listOf("7 天", "30 天"), range, compact = true) { range = it; page = 0 }
-                Spacer(Modifier.weight(1f))
-                Segments(listOf("Token", "费用"), metric, compact = true) { metric = it }
-            }
-        }
-        val warning = when {
-            !data.server?.error.isNullOrBlank() -> "服务器未更新，显示最后同步的记录"
-            hub.historyWarning.isNotBlank() -> hub.historyWarning
-            data.server?.source?.publicStats == true -> "Worker 公开模式仅显示统计预览，无法获取受保护的完整历史。"
-            hub.days.isEmpty() -> "尚无历史记录。请在电脑端启用历史收集，并等待同步。"
-            else -> ""
-        }
-        if (warning.isNotBlank()) item { Notice(warning, warn = data.server?.source?.publicStats != true) }
-        if (hub.mixedDates) item { Notice("设备的统计日期不同，实时用量按手机日期展示。") }
-        item {
-            CardBody {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    GlyphButton(R.drawable.ic_back, "上一段时间", active = earliest < start) { page++ }
-                    Column(Modifier.weight(1f).clip(panel).clickable(enabled = page > 0) { page = 0 },
-                        horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("${start.format(fmt)} – ${end.format(fmt)}", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        if (page > 0) Text("回到最近", fontSize = 11.sp, color = colors.primary)
-                    }
-                    GlyphButton(R.drawable.ic_arrow, "下一段时间", active = page > 0) { page-- }
-                }
-                Spacer(Modifier.height(10.dp))
-                Text(if (metric == 0) "已记录的 Token" else "已记录的估算费用",
-                    color = colors.onSurfaceVariant, fontSize = 13.sp)
-                Text(when {
-                    available.isEmpty() -> "—"
-                    metric == 0 -> grouped(tokens)
-                    else -> cost(totalCost, if (hasUnpriced) 1 else 0)
-                }, fontFamily = digits, fontWeight = FontWeight.Bold, fontSize = 29.sp, maxLines = 1,
-                    letterSpacing = (-.9).sp, color = colors.onSurface, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(16.dp))
-                DayBars(values, metric, today) { detail = it }
-                Spacer(Modifier.height(16.dp))
-                HorizontalDivider(color = colors.outlineVariant)
-                Spacer(Modifier.height(13.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("${available.size} / $span 天有记录", fontSize = 12.sp, color = colors.onSurfaceVariant)
-                    Spacer(Modifier.weight(1f))
-                    val secondary = when {
-                        available.isEmpty() -> "—"
-                        metric == 0 -> cost(totalCost, if (hasUnpriced) 1 else 0)
-                        else -> compact(tokens) + " Token"
-                    }
-                    Text(secondary, fontFamily = digits, color = colors.primary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+    val server = data.server ?: return
+    val devices = hub.devices.filter { it.id.isNotBlank() }
+    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    val device = devices.firstOrNull { it.id == selected }
+    var mode by rememberSaveable { mutableIntStateOf(0) }
+    var retry by remember { mutableIntStateOf(0) }
+    val history = remote(server.source.id, Triple(hub.privateData?.deviceHistoryRevision, refresh, retry),
+        enabled = device != null && !demo) { repo.inspect(server.source.id) { histories() } }
+    val deviceToday = hub.privateData?.deviceUsage?.get(device?.id)?.get("today")
+    val windowOpen = (device?.info?.end ?: 0) > now
+    val report = remember(hub.days, hub.date, hub.months, hub.summary, hub.today, device, history.data,
+        demo, hub.preferences, deviceToday, windowOpen) {
+        val result = when {
+            device == null -> HistoryReport(hub.calendar(), hub.months, hub.summary)
+            demo -> Examples.perDevice(hub, device)
+            else -> {
+                val raw = history.data?.get(device.id)
+                val day = device.info?.date?.validDate()?.toString()
+                val live = deviceToday
+                if (day == null || raw == null || live == null || !windowOpen) raw
+                else {
+                    val old = raw.days.find { it.date == day }
+                    val days = raw.days.filterNot { it.date == day } + Day(day, live, old?.activeMs, old?.messages)
+                    raw.copy(days = days.sortedByDescending { it.date })
                 }
             }
         }
-    }, second = {
-        item { Section("每日明细", "点按查看详情") }
-        items(values.reversed(), key = { it.first.toString() }) { (date, item) ->
-            Row(Modifier.fillMaxWidth().clip(panel).background(colors.surface)
-                .clickable(enabled = item != null) { detail = item }.padding(horizontal = 16.dp, vertical = 15.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(date.caption(today), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text("星期" + "一二三四五六日"[date.dayOfWeek.value - 1], fontSize = 12.sp, color = colors.onSurfaceVariant)
-                }
-                if (item != null) {
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(grouped(item.usage.tokens) + " Token", fontWeight = FontWeight.Bold, fontFamily = digits, fontSize = 14.sp)
-                        Text(cost(item.usage.cost, item.usage.unpriced), fontSize = 13.sp, color = colors.onSurfaceVariant)
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Glyph(R.drawable.ic_arrow, size = 15.dp)
-                } else {
-                    Text("无记录", fontSize = 13.sp, color = colors.onSurfaceVariant)
-                }
-            }
+        result?.withAliases(hub.preferences)
+    }
+    val warning = when {
+        server.error.isNotBlank() -> "服务器未更新，显示最后同步的记录"
+        device?.stale == true -> "这台设备的上报已过期。"
+        device != null -> ""
+        hub.historyWarning.isNotBlank() -> hub.historyWarning
+        server.source.publicStats -> "Worker 公开模式仅显示历史预览，部分记录与细分数据不可用。"
+        hub.days.isEmpty() && hub.months.isEmpty() -> "尚无历史记录。请在电脑端启用历史收集，并等待同步。"
+        hub.mixedDates -> "设备的统计日期不同，实时用量按手机日期展示。"
+        else -> ""
+    }
+    val revisions = hub.privateData?.rangeRevisions.orEmpty()
+    val canOpenRange = !server.source.publicStats && (demo ||
+        if (device == null) revisions.isNotEmpty() else device.id in revisions)
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 5.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Segments(listOf("每日", "月报", "年度", "概况"), mode, Modifier.fillMaxWidth()) { mode = it }
+            if (devices.isNotEmpty()) DevicePicker(devices, device?.id, true) { selected = it }
+            if (device != null) LoadStatus(history) { retry++ }
         }
-    })
-    detail?.let { day ->
-        ModalBottomSheet(onDismissRequest = { detail = null }, containerColor = colors.background,
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
-                .padding(bottom = 26.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(day.date, fontFamily = digits, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                CardBody {
-                    DataLine("Token 用量", grouped(day.usage.tokens))
-                    DataLine("估算费用", cost(day.usage.cost, day.usage.unpriced))
-                    day.usage.output?.let { DataLine("输出 Token", grouped(it)) }
-                    day.usage.cacheRead?.let { DataLine("缓存读取", grouped(it)) }
-                    day.activeMs?.takeIf { it >= 60000 }?.let { DataLine("活跃时间", "${it / 60000} 分钟") }
-                }
-                BreakdownPanel(day.usage)
-                if (day.usage.clients.isEmpty() && day.usage.models.isEmpty()) {
-                    Text("服务器只提供了当天的汇总数据。", color = colors.onSurfaceVariant, fontSize = 13.sp)
-                }
-            }
+        if (report == null) {
+            if (!history.loading && history.error.isBlank())
+                Box(Modifier.padding(18.dp)) { Notice("这台设备没有上报可用历史，请检查电脑端的历史收集设置。") }
+            return@Column
+        }
+        key(mode, device?.id) {
+            Report(report, mode, today, warning, canOpenRange) { openRange(it, device?.id.orEmpty()) }
         }
     }
 }
 
+private fun HistoryReport.withAliases(prefs: HubPreferences): HistoryReport {
+    if (prefs.aliases.isEmpty() && prefs.grouping == "off") return this
+    val ids = (days.flatMap { it.usage.models } + months.flatMap { it.usage.models }).map { it.name }
+    val names = ModelNames(prefs, ids)
+    return copy(days = days.map { it.copy(usage = names.apply(it.usage)) },
+        months = months.map { it.copy(usage = names.apply(it.usage)) },
+        summary = summary?.copy(favoriteModel = names.resolve(summary.favoriteModel)))
+}
+
+internal data class Point(val key: String, val usage: Usage, val active: Long?, val calls: Long?) {
+    fun metric(index: Int): Double? = when (index) {
+        0 -> usage.tokens.toDouble()
+        1 -> usage.cost
+        2 -> active?.toDouble()
+        else -> calls?.toDouble()
+    }
+    fun label(index: Int): String = when (index) {
+        0 -> grouped(usage.tokens) + " Token"
+        1 -> cost(usage.cost, usage.unpriced)
+        2 -> active?.let(::durationText) ?: "—"
+        else -> calls?.let { "${grouped(it)} 次" } ?: "—"
+    }
+}
+
+private fun Day.point() = Point(date, usage, activeMs, messages)
+private fun MonthUsage.point() = Point(month, usage, activeMs, messages)
+
 @Composable
-private fun DayBars(values: List<Pair<LocalDate, Day?>>, metric: Int, today: LocalDate, clicked: (Day) -> Unit) {
-    val raw = values.map { (_, day) -> if (metric == 0) day?.usage?.tokens?.toDouble() else day?.usage?.cost }
-    val max = raw.filterNotNull().maxOrNull()?.takeIf { it > 0 } ?: 1.0
-    Row(Modifier.fillMaxWidth().height(140.dp), verticalAlignment = Alignment.Bottom) {
-        values.forEachIndexed { index, (date, item) ->
-            val value = raw[index]
-            val tint = when {
-                value == null -> colors.outlineVariant
-                date == today -> colors.primary
-                else -> if (isSystemInDarkTheme()) androidx.compose.ui.graphics.Color(0xFF3C947B) else androidx.compose.ui.graphics.Color(0xFF79CDB3)
-            }
-            val label = if (value == null) "无记录" else if (metric == 0) "${value.toLong()} Token" else cost(value)
-            Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(6.dp))
-                .semantics { contentDescription = "$date $label" }
-                .clickable(enabled = item != null) { item?.let(clicked) },
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-                    val height = if (value == null || value == 0.0) 3.dp else (110 * (value / max).coerceIn(.045, 1.0)).dp
-                    Box(Modifier.fillMaxWidth(if (values.size == 7) .59f else .72f)
-                        .height(height).background(tint, RoundedCornerShape(6.dp)))
-                }
-                if (values.size == 7) {
-                    Text("${date.dayOfMonth}", fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 8.dp), color = if (date == today) colors.primary else colors.onSurfaceVariant)
-                }
-            }
+private fun Report(report: HistoryReport, mode: Int, today: LocalDate, warning: String,
+                   canOpenRange: Boolean, openRange: (String) -> Unit) {
+    val calendar = remember(report.days) { report.days.associateBy { LocalDate.parse(it.date) } }
+    val months = remember(report) { report.monthly() }
+    val earliest = calendar.keys.minOrNull() ?: today
+    val latest = maxOf(today, calendar.keys.maxOrNull() ?: today)
+    var range by rememberSaveable { mutableIntStateOf(0) }
+    val span = if (range == 0) 7L else 30L
+    var page by rememberSaveable { mutableIntStateOf(0) }
+    var metric by rememberSaveable { mutableIntStateOf(0) }
+    var stack by rememberSaveable { mutableIntStateOf(0) }
+    var picked by remember { mutableStateOf<Point?>(null) }
+    val end = latest.minusDays(span * page)
+    val start = end.minusDays(span - 1L)
+    val fmt = DateTimeFormatter.ofPattern(if (start.year == today.year && end.year == today.year) "M/d" else "yy/M/d")
+    val years = remember(months, latest) {
+        (months.map { it.month.take(4).toInt() } + latest.year).distinct().sortedDescending()
+    }
+    val year = years[page.coerceIn(0, years.lastIndex)]
+    val monthly = months.filter { it.month.startsWith("$year-") }
+    val daily = mode == 0
+    val heat = mode == 2
+    val points = remember(daily, start, span, year, report) {
+        if (daily) (0 until span).map { i ->
+            val date = start.plusDays(i)
+            date.toString() to calendar[date]?.point()
+        } else (1..12).map { m ->
+            val key = YearMonth.of(year, m).toString()
+            key to monthly.find { it.month == key }?.point()
         }
     }
-    if (values.size > 7) Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        listOf(0, 7, 14, 21, 29).forEach { i ->
-            val date = values[i].first
-            Text("${date.monthValue}/${date.dayOfMonth}", fontSize = 11.sp, color = colors.onSurfaceVariant)
+    val available = points.mapNotNull { it.second }
+    val headline = remember(available, metric) { totals(available, metric) }
+    val byYear = remember(calendar, year) { calendar.filterKeys { it.year == year } }
+    AdaptiveFeed(first = {
+        if (warning.isNotBlank()) item { Notice(warning) }
+        if (mode == 3) {
+            item { ActivitySummary(report, today) }
+        } else {
+            item {
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val options = if (heat) listOf("Token", "费用") else listOf("Token", "费用", "活跃", "调用")
+                    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                    if (daily && maxWidth.value < 354 * fontScale) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Segments(listOf("7 天", "30 天"), range, Modifier.fillMaxWidth()) { range = it; page = 0 }
+                            Segments(options, metric, Modifier.fillMaxWidth()) { metric = it }
+                        }
+                    } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        if (daily) {
+                            Segments(listOf("7 天", "30 天"), range, compact = true) { range = it; page = 0 }
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Segments(options, metric, Modifier.weight(1f)) { metric = it }
+                    }
+                }
+            }
+            item {
+                CardBody(padding = 16.dp) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        GlyphButton(R.drawable.ic_back, "上一段时间",
+                            active = if (daily) earliest < start else page < years.lastIndex) { page++ }
+                        Column(Modifier.weight(1f).clip(panel).clickable(enabled = page > 0) { page = 0 },
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(if (daily) "${start.format(fmt)} – ${end.format(fmt)}" else "$year 年",
+                                fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            if (page > 0) Caption("回到最近", tint = colors.primary)
+                        }
+                        GlyphButton(R.drawable.ic_arrow, "下一段时间", active = page > 0) { page-- }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Caption(listOf("已记录的 Token", "已记录的估算费用", "已记录的活跃时间", "已记录的计费调用")[metric])
+                    Text(headline, fontFamily = digits, fontWeight = FontWeight.Bold, fontSize = 27.sp, maxLines = 1,
+                        letterSpacing = (-.7).sp, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(12.dp))
+                    if (heat) {
+                        Heatmap(year, byYear, metric) { picked = it.point() }
+                        Caption("${byYear.values.count { it.usage.tokens > 0 }} 个有用量的日期 · 点按方格查看当天明细")
+                    } else {
+                        if (metric < 2) {
+                            Segments(listOf("总量", "按工具", "按模型"), stack, Modifier.fillMaxWidth()) { stack = it }
+                            Spacer(Modifier.height(10.dp))
+                        }
+                        TrendBars(points, metric, if (metric < 2) stack else 0) { picked = it }
+                        HorizontalDivider(Modifier.padding(vertical = 12.dp), color = colors.outlineVariant)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            val count = available.count { it.metric(metric) != null }
+                            Caption("$count / ${points.size} ${if (daily) "天" else "个月"}有记录", Modifier.weight(1f))
+                            Text(if (metric == 0) totals(available, 1) else if (available.isEmpty()) "—"
+                                else compact(available.sumOf { it.usage.tokens }) + " Token",
+                                fontFamily = digits, color = colors.primary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        }
+                    }
+                }
+            }
+            if (!daily) item {
+                Caption("年报按已记录的月份汇总。月报可能晚于实时用量，缺月时按可用日期补充。")
+                if (heat && report.summary?.complete != true) Caption("逐日记录不完整，热力图与活跃天数仅覆盖可用日期。")
+            }
         }
+    }, second = {
+        if (mode == 3) {
+            item { BestDays(report.days) { picked = it.point() } }
+        } else if (heat) {
+            item { YearStats(byYear.values.toList(), monthly, today) }
+            item { BestDays(byYear.values.toList()) { picked = it.point() } }
+        } else {
+            item { Section(if (daily) "每日明细" else "每月明细", "点按查看详情") }
+            items(points.reversed(), key = { it.first }) { (key, point) ->
+                val date = if (daily) LocalDate.parse(key) else null
+                val label = date?.caption(today) ?: "${key.takeLast(2).toInt()} 月"
+                val hint = if (date != null) "星期" + "一二三四五六日"[date.dayOfWeek.value - 1] else key.take(4) + " 年"
+                BucketLine(label, hint, point, metric) { picked = it }
+            }
+        }
+    })
+    picked?.let { point ->
+        DetailSheet(point.key, { picked = null }) {
+            UsageCard(point.usage, point.active, point.calls)
+            if (canOpenRange && point.key.length == 10 && LocalDate.parse(point.key) >= latest.minusDays(30)) {
+                Secondary("查看当天会话与项目", icon = R.drawable.ic_layers) { picked = null; openRange(point.key) }
+            }
+            BreakdownPanel(point.usage)
+            if (point.usage.clients.isEmpty() && point.usage.models.isEmpty()) Caption("该时间段只提供汇总数据。")
+        }
+    }
+}
+
+internal fun totals(rows: List<Point>, metric: Int): String {
+    if (rows.none { it.metric(metric) != null }) return "—"
+    return when (metric) {
+        0 -> grouped(rows.sumOf { it.usage.tokens })
+        1 -> cost(rows.sumOf { it.usage.cost ?: 0.0 },
+            if (rows.any { it.usage.unpriced > 0 || it.usage.cost == null }) 1 else 0)
+        2 -> durationText(rows.sumOf { it.active ?: 0 })
+        else -> "${grouped(rows.sumOf { it.calls ?: 0 })} 次"
+    }
+}
+
+@Composable
+private fun BucketLine(label: String, hint: String, point: Point?, metric: Int, open: (Point) -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(panel).background(colors.surface).clickable(enabled = point != null) { point?.let(open) }
+        .padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Caption(hint)
+        }
+        if (point != null) {
+            Column(horizontalAlignment = Alignment.End) {
+                Text(point.label(metric), fontWeight = FontWeight.Bold, fontFamily = digits, fontSize = 14.sp)
+                Caption(point.label(if (metric == 0) 1 else 0))
+            }
+            Spacer(Modifier.width(8.dp))
+            Glyph(R.drawable.ic_arrow, size = 15.dp)
+        } else Caption("无记录")
     }
 }
 
@@ -189,6 +285,7 @@ private fun DayBars(values: List<Pair<LocalDate, Day?>>, metric: Int, today: Loc
 internal fun DataLine(name: String, value: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(name, fontSize = 14.sp, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
-        Text(value, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        Text(value, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+            modifier = Modifier.weight(1.65f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
     }
 }

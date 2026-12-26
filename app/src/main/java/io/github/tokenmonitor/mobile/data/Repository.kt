@@ -133,6 +133,7 @@ internal class Repository(
     private fun Saved.withoutPins(id: String) = copy(
         pin = pin?.takeUnless { it.accountId.substringBefore('/') == id },
         widgetPins = widgetPins.filterValues { it.accountId.substringBefore('/') != id },
+        widgetContext = widgetContext && server?.source?.id != id,
     )
 
     suspend fun remove(id: String): Unit = withContext(Dispatchers.IO) {
@@ -169,6 +170,36 @@ internal class Repository(
     suspend fun schedule(minutes: Int) = withContext(Dispatchers.IO) {
         require(minutes in listOf(0, 15, 30, 60, 180))
         lock.withLock { commit(data.copy(intervalMinutes = minutes)) }
+    }
+
+    suspend fun showWidgetContext(enabled: Boolean) = withContext(Dispatchers.IO) {
+        lock.withLock { commit(data.copy(widgetContext = enabled)) }
+    }
+
+    /** Never hand credentials to a composable or retain a previous server's response after an edit. */
+    suspend fun <T> inspect(id: String, query: suspend HubReader.() -> T): T = withContext(Dispatchers.IO) {
+        val source = lock.withLock {
+            checkReady()
+            data.server?.source?.takeIf { it.id == id && !it.publicStats }
+                ?: throw Problem("请先连接私有 Hub")
+        }
+        val value = permits.withPermit { api.hubReader(source).query() }
+        lock.withLock {
+            if (data.server?.source !== source) throw Problem("连接已更换，请重新打开")
+        }
+        value
+    }
+
+    suspend fun readPreferences(id: String) = withContext(Dispatchers.IO) {
+        val before = lock.withLock { data.server } ?: return@withContext
+        val old = before.snapshot?.hub?.preferences ?: return@withContext
+        val fresh = inspect(id) { preferences(old, emptyMap(), force = true) }
+        lock.withLock {
+            val current = data.server ?: return@withLock
+            if (current.source !== before.source || current.snapshot?.hub?.preferences != old) return@withLock
+            val snapshot = current.snapshot
+            replace(current, current.copy(snapshot = snapshot.copy(hub = snapshot.hub.copy(preferences = fresh))))
+        }
     }
 
     suspend fun foregroundInterval(hub: Boolean, seconds: Int) = withContext(Dispatchers.IO) {
@@ -228,10 +259,13 @@ internal class Repository(
         // Heartbeats and task-only changes don't require re-encrypting history every time.
         val unchanged = fast && expected.error == updated.error && old != null && fresh != null &&
             old.fetchedAt / 60_000 == fresh.fetchedAt / 60_000 &&
-            fresh.copy(fetchedAt = old.fetchedAt, hub = fresh.hub?.copy(tasks = old.hub?.tasks)) == old
+            fresh.copy(fetchedAt = old.fetchedAt, hub = fresh.hub?.copy(
+                tasks = old.hub?.tasks, privateData = old.hub?.privateData)) == old
         if (unchanged) {
+            val updateContext = data.widgetContext && data.widgetContextPercent(old!!.fetchedAt) !=
+                next.widgetContextPercent(fresh!!.fetchedAt)
             data = next
-            expose(publishWidgets = false)
+            expose(publishWidgets = updateContext)
         } else commit(next)
         return true
     }
@@ -246,6 +280,12 @@ internal class Repository(
             try {
                 api.events(source).collect { push ->
                     state.first { source.id !in it.busy }
+                    val incoming = push.hub ?: return@collect
+                    val previousHub = lock.withLock { data.hub }
+                    val wanted = incoming.privateData?.settingRevisions.orEmpty()
+                    val preferences = if (wanted.isNotEmpty() && wanted != previousHub?.privateData?.settingRevisions)
+                        api.hubReader(source).preferences(previousHub?.preferences ?: HubPreferences(), wanted)
+                    else null
                     lock.withLock {
                         val current = data.server ?: return@withLock
                         if (current.source != source || data.hubCadence != HUB_PUSH) return@withLock
@@ -253,11 +293,8 @@ internal class Repository(
                         val previous = current.snapshot
                         if (source.id in state.value.busy || (previous?.fetchedAt ?: 0) > push.fetchedAt) return@withLock
                         val old = previous?.hub
-                        val hub = push.hub ?: return@withLock
-                        val merged = if (old == null || old.historyFetchedAt == 0L) hub else hub.copy(
-                            days = old.days, historyRevision = old.historyRevision, historyFetchedAt = old.historyFetchedAt,
-                            historyWarning = old.historyWarning,
-                        )
+                        val hub = incoming.copy(preferences = preferences ?: old?.preferences ?: HubPreferences())
+                        val merged = if (old == null || old.historyFetchedAt == 0L) hub else hub.withCachedHistory(old)
                         val updated = Connection(source, push.copy(hub = merged)).withRecordsFrom(current)
                         replace(current, updated, fast = true)
                     }

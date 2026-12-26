@@ -106,7 +106,8 @@ internal fun Welcome(connect: () -> Unit, direct: () -> Unit, sample: () -> Unit
 }
 
 @Composable
-internal fun Overview(data: Saved, now: Long, demo: Boolean, connect: () -> Unit, add: () -> Unit, page: (Page) -> Unit) {
+internal fun Overview(data: Saved, now: Long, demo: Boolean, connect: () -> Unit, add: () -> Unit,
+                      page: (Page) -> Unit, details: (DetailTab, String) -> Unit) {
     var period by rememberSaveable { mutableIntStateOf(0) }
     val hub = data.hub
     val server = data.server
@@ -121,7 +122,7 @@ internal fun Overview(data: Saved, now: Long, demo: Boolean, connect: () -> Unit
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 Hero(hub, period, usage, maxWidth >= 440.dp, { period = it }) { page(Page.HISTORY) }
             }
-            TaskPanel(data, now)
+            if (server?.source?.publicStats == false) TaskPanel(data, now) { details(DetailTab.SESSIONS, "today") }
         } else {
             val selection = data.selected(now)
             if (selection != null) DirectHero(selection, now) { page(Page.QUOTA) }
@@ -153,7 +154,15 @@ internal fun Overview(data: Saved, now: Long, demo: Boolean, connect: () -> Unit
             val key = listOf("today", "month", "allTime")[period]
             val usage = listOf(hub.today, hub.month, hub.allTime)[period]
             val devices = hub.devices.mapNotNull { row -> row.periods[key]?.let { Pair(row, it) } }
-            if (usage != null) BreakdownPanel(usage, devices)
+            if (usage != null) {
+                val shown = remember(usage, hub.preferences) { usage.models.modelNames(hub.preferences).apply(usage) }
+                BreakdownPanel(shown, devices)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Secondary("用量拆分", Modifier.weight(1f)) { details(DetailTab.USAGE, key) }
+                    if (server?.source?.publicStats == false)
+                        Secondary("项目排行", Modifier.weight(1f)) { details(DetailTab.PROJECTS, key) }
+                }
+            }
             if (hub.devices.isNotEmpty() && hub.devices.all { it.stale })
                 Notice("所有设备都已停止上报，当前显示 Hub 最后收到的记录", warn = true)
         } else if (!demo) {
@@ -202,9 +211,9 @@ private fun Hero(hub: HubUsage, period: Int, usage: Usage?, roomy: Boolean, sele
                     fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 7.dp))
             }
             Spacer(Modifier.weight(1f))
-            if (hub.devices.isNotEmpty()) {
+            if ((hub.deviceCount ?: hub.devices.size) > 0) {
                 Glyph(R.drawable.ic_screen, size = 13.dp, tint = Color(0xFFC2DBD2))
-                Text(" ${hub.devices.size} 台设备", fontSize = 12.sp, color = Color(0xFFC2DBD2))
+                Text(" ${hub.deviceCount ?: hub.devices.size} 台设备", fontSize = 12.sp, color = Color(0xFFC2DBD2))
             }
         }
         val end = LocalDate.parse(hub.date)
@@ -230,6 +239,12 @@ private fun Hero(hub: HubUsage, period: Int, usage: Usage?, roomy: Boolean, sele
                     }
                 }
             }
+        }
+        usage?.timing?.let { timing ->
+            val rates = listOfNotNull(timing.perSecond?.let { "输出 ${rate(it)} tok/s" },
+                timing.perMinute?.let { "消耗 ${compact(it.toLong())} tok/min" })
+            if (rates.isNotEmpty()) Text(rates.joinToString("  ·  "), fontSize = 12.sp, color = mint,
+                modifier = Modifier.padding(top = 8.dp))
         }
         if ((usage?.unpriced ?: 0) > 0) {
             Text("部分模型没有定价，费用仅含已计价部分", fontSize = 11.sp, color = mint)
@@ -346,7 +361,7 @@ internal fun BreakdownPanel(
                         val note = if (device == null) grouped(row.tokens) + " Token"
                             else listOf(device.platform, if (device.stale) "上报已过期" else "已上报").filter { it.isNotBlank() }.joinToString(" · ")
                         Text(note, fontSize = 11.sp, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
-                        if (row.cost != null) Text(cost(row.cost), fontSize = 11.sp, color = colors.onSurfaceVariant)
+                        if (row.cost != null) Text(cost(row.cost, row.unpriced), fontSize = 11.sp, color = colors.onSurfaceVariant)
                     }
                 }
             }

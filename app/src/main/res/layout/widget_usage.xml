@@ -15,15 +15,21 @@
         </LinearLayout>
         <TextView android:id="@+id/widget_total" android:layout_width="match_parent" android:layout_height="0dp"
             android:layout_weight="1.65" android:maxLines="1" android:gravity="center_vertical" android:textColor="@color/widget_text"
-            android:fontFamily="@font/manrope_bold" android:autoSizeTextType="uniform"
+            android:fontFamily="@font/manrope_bold" android:autoSizeTextType="uniform" android:includeFontPadding="false"
             android:autoSizeMinTextSize="12sp" android:autoSizeMaxTextSize="33sp" android:text="@string/widget_blank"/>
         <TextView android:id="@+id/widget_cost" android:layout_width="match_parent" android:layout_height="0dp"
             android:layout_weight="1.08" android:gravity="center_vertical" android:textColor="@color/widget_accent"
-            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="15sp"
+            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="9sp" android:autoSizeMaxTextSize="15sp"
+            android:includeFontPadding="false"
             android:maxLines="1" android:ellipsize="end" android:text="@string/widget_setup"/>
+        <TextView android:id="@+id/widget_context" android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_weight="0.98" android:gravity="center_vertical" android:textColor="@color/widget_text"
+            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8sp" android:autoSizeMaxTextSize="13sp"
+            android:maxLines="1" android:visibility="gone" android:includeFontPadding="false"/>
         <TextView android:id="@+id/widget_sync" android:layout_width="match_parent" android:layout_height="0dp"
             android:layout_weight="0.87" android:gravity="center_vertical" android:textColor="@color/widget_muted"
-            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="9sp" android:autoSizeMaxTextSize="11sp"
+            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8sp" android:autoSizeMaxTextSize="11sp"
+            android:includeFontPadding="false"
             android:maxLines="1" android:ellipsize="end"/>
     </LinearLayout>
     <TextView android:layout_width="1dp" android:layout_height="match_parent" android:layout_marginHorizontal="13dp"

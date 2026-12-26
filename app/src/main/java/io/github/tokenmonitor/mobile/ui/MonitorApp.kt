@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,6 +41,7 @@ import kotlinx.coroutines.isActive
 
 internal enum class Page(val title: String, val icon: Int) {
     HOME("概览", R.drawable.ic_home), HISTORY("趋势", R.drawable.ic_trend),
+    DETAIL("明细", R.drawable.ic_layers),
     QUOTA("额度", R.drawable.ic_wallet), SETTINGS("设置", R.drawable.ic_tune)
 }
 
@@ -51,6 +53,11 @@ internal fun MonitorApp(repo: Repository, route: Launch = Launch()) {
     val snack = remember { SnackbarHostState() }
     var monitor by rememberSaveable { mutableStateOf(false) }
     var page by rememberSaveable { mutableStateOf(Page.HOME) }
+    var detailTab by rememberSaveable { mutableStateOf(DetailTab.SESSIONS) }
+    var detailPeriod by rememberSaveable { mutableStateOf("today") }
+    var detailDevice by remember { mutableStateOf("") }
+    val reports = rememberSaveableStateHolder()
+    var detailRefresh by remember { mutableIntStateOf(0) }
     var demoRequested by rememberSaveable { mutableStateOf(false) }
     val demo = demoRequested && state.saved.connections.isEmpty()
     val sample = remember(demo) { if (demo) Examples.data(System.currentTimeMillis()) else null }
@@ -113,6 +120,16 @@ internal fun MonitorApp(repo: Repository, route: Launch = Launch()) {
         }
     }
     fun addHub() { draft = data.server?.source ?: Source(Service.HUB) }
+    fun details(tab: DetailTab, period: String = "today", device: String = "") {
+        detailTab = tab
+        detailPeriod = period
+        detailDevice = device
+        page = Page.DETAIL
+    }
+    fun navigate(next: Page) {
+        if (next == Page.DETAIL && page != next) details(detailTab)
+        else page = next
+    }
     LaunchedEffect(session.connected) {
         if (session.connected) {
             draft = null
@@ -132,6 +149,7 @@ internal fun MonitorApp(repo: Repository, route: Launch = Launch()) {
         runAction {
             repo.refresh(id)
             now = System.currentTimeMillis()
+            detailRefresh++
             val issues = repo.ui.value.saved.connections.filter { (id == null || it.source.id == id) && it.error.isNotEmpty() }
             message(if (issues.isEmpty()) "数据已刷新" else "${issues.size} 个连接刷新失败，可在设置中检查")
         }
@@ -158,6 +176,7 @@ internal fun MonitorApp(repo: Repository, route: Launch = Launch()) {
     BackHandler(enabled = !monitor && draft == null && !choose && (widgets || page != Page.HOME || demo)) {
         when {
             widgets -> widgets = false
+            page == Page.DETAIL && detailPeriod !in periodKeys -> page = Page.HISTORY
             page != Page.HOME -> page = Page.HOME
             demo -> exitDemo()
         }
@@ -179,7 +198,7 @@ internal fun MonitorApp(repo: Repository, route: Launch = Launch()) {
     BoxWithConstraints(Modifier.fillMaxSize().background(colors.background)) {
         val rail = maxWidth >= 600.dp && !fullScreen
         Row(Modifier.fillMaxSize()) {
-            if (rail) SideNavigation(page) { page = it }
+            if (rail) SideNavigation(page, ::navigate)
             Scaffold(
                 containerColor = colors.background,
                 contentColor = colors.onSurface,
@@ -192,7 +211,7 @@ internal fun MonitorApp(repo: Repository, route: Launch = Launch()) {
                     }
                 },
                 bottomBar = {
-                    if (!fullScreen && !rail) Navigation(page) { page = it }
+                    if (!fullScreen && !rail) Navigation(page, ::navigate)
                 },
             ) { inset ->
                 Box(Modifier.fillMaxSize().padding(inset).consumeWindowInsets(inset), contentAlignment = Alignment.TopCenter) {
@@ -225,9 +244,20 @@ internal fun MonitorApp(repo: Repository, route: Launch = Launch()) {
                                     message("连接成功，已保存到本机")
                                 })
                             noSource -> Welcome(::addHub, { choose = true }, { widgets = false; demoRequested = true })
-                            widgets -> WidgetSettings(data, now, demo, widgetId, onBack = { widgets = false }, pin = ::widgetPin)
-                            page == Page.HOME -> Overview(data, now, demo, ::addHub, { choose = true }, { page = it })
-                            page == Page.HISTORY -> History(data, now, ::addHub)
+                            widgets -> WidgetSettings(data, now, demo, widgetId, onBack = { widgets = false },
+                                pin = ::widgetPin, showContext = { enabled -> runAction { repo.showWidgetContext(enabled) } })
+                            page == Page.HOME -> Overview(data, now, demo, ::addHub, { choose = true }, ::navigate) { tab, period ->
+                                details(tab, period)
+                            }
+                            page == Page.HISTORY -> reports.SaveableStateProvider("history-${data.server?.source?.id}") {
+                                History(data, now, ::addHub, repo, demo, detailRefresh) { date, device ->
+                                    details(DetailTab.SESSIONS, date, device)
+                                }
+                            }
+                            page == Page.DETAIL -> key(data.server?.source, demo) {
+                                HubDetails(data, now, demo, repo, detailTab, detailPeriod, detailDevice, detailRefresh,
+                                    ::addHub, { detailTab = it }, { detailPeriod = "today" })
+                            }
                             page == Page.QUOTA -> Quotas(data, now, demo, ::pin, { choose = true },
                                 { page = Page.SETTINGS }, ::manageWidgets)
                             else -> Settings(data, now, demo, state.busy, ::addHub,
@@ -287,6 +317,7 @@ private fun Header(page: Page, data: Saved, busy: Boolean, demo: Boolean, now: L
             Text(when (page) {
                 Page.HOME -> "Token Monitor"
                 Page.HISTORY -> "用量趋势"
+                Page.DETAIL -> "Hub 明细"
                 Page.QUOTA -> "账户额度"
                 Page.SETTINGS -> "设置"
             }, fontFamily = if (page == Page.HOME) digits else FontFamily.Default,

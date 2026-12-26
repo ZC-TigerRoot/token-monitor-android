@@ -10,6 +10,55 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class HubIntegrationTest {
+    @Test fun readsPrivateReportsAndVersionedPagesFromBothUpstreamServers() {
+        assumeTrue("Run with the test fixture", System.getenv("RUN_HUB_TEST") == "1")
+        runBlocking {
+            for (port in listOf(17329, 17330)) {
+                val source = Source(Service.HUB, url = "http://127.0.0.1:$port",
+                    secret = "local-test-only", allowPrivateHttp = true)
+                val gateway = Gateway()
+                val snapshot = gateway.fetch(source, null)
+                val hub = requireNotNull(snapshot.hub)
+                val extra = requireNotNull(hub.privateData)
+                val reader = gateway.hubReader(source)
+                val device = hub.devices.first { it.id == "notebook" }
+                assertEquals("0.114.0", device.info?.agent)
+                assertEquals("active", device.info?.checks?.single()?.state)
+                assertEquals(2, extra.deviceAccounts.getValue("notebook").size)
+                assertEquals(60.0, hub.today.timing?.perSecond)
+                assertEquals(54000.0, hub.today.timing?.perMinute)
+                assertEquals("gpt-5.4", hub.today.clientModels["codex"]?.single()?.name)
+                assertEquals(4, extra.periods.getValue("month").sessions.size)
+                assertEquals(4, extra.periods.getValue("today").sessions.size)
+                assertEquals(1_240_000L, extra.periods.getValue("today").projects.single().usage.tokens)
+                assertEquals(25.0, hub.tasks?.first()?.session?.contextPercent)
+                assertEquals(2L, snapshot.accounts.first { it.provider == "codex" }.info?.credits?.count)
+                assertTrue(hub.months.size >= 2)
+                assertEquals(38L, hub.summary?.activeDays)
+                assertEquals(14L, hub.days[1].messages)
+                assertEquals(1600L, hub.days[1].usage.output)
+                assertEquals(400L, hub.days[1].usage.cacheWrite)
+                assertEquals("demo-model", hub.preferences.aliases["alias-a"])
+                assertEquals(0.0, hub.preferences.pricing.single().input)
+                assertEquals("Work", hub.preferences.present(snapshot.accounts).first { it.provider == "codex" }.label)
+                assertEquals(2L, reader.status().count)
+                assertEquals(38, reader.histories().getValue("notebook").days.size)
+                assertEquals(2000L, reader.subscriptions(hub.preferences).entries.single().plans.single().minor)
+                val projects = extra.projectRevisions.flatMap { (id, rev) -> reader.projects(id, rev) }
+                assertTrue(extra.canRecoverProjects)
+                assertEquals(186_000_000L, mergeProjects(projects).single().usage.tokens)
+                val revision = extra.rangeRevisions.getValue("notebook")
+                for (name in listOf("week", "last7", "last30", hub.date)) {
+                    val detail = reader.range(device, revision, name)
+                    assertEquals(924530L, detail.usage.tokens)
+                    assertEquals("Workspace", detail.details.projects.single().label)
+                    assertEquals(2, detail.details.sessions.size)
+                }
+                assertEquals(0L, reader.range(device, revision, "yesterday").usage.tokens)
+            }
+        }
+    }
+
     @Test fun readsUpstreamHubAndReplacesLaggingToday() {
         assumeTrue("Start tools/fixture-hub.cjs and set RUN_HUB_TEST=1", System.getenv("RUN_HUB_TEST") == "1")
         val source = Source(Service.HUB, url = "http://127.0.0.1:17329/api/stats/",
@@ -65,6 +114,10 @@ class HubIntegrationTest {
             assertEquals(30, preview.days.size)
             assertTrue(preview.devices.isEmpty())
             assertNull(preview.tasks)
+            assertNull(preview.privateData)
+            assertEquals(2, preview.deviceCount)
+            assertTrue(preview.months.isNotEmpty())
+            assertEquals(HubPreferences(), preview.preferences)
             assertEquals(3, public.accounts.size)
             assertTrue(public.accounts.none { it.identified || it.label.isNotBlank() })
             val denied = runCatching { gateway.fetch(source.copy(secret = "denied"), null) }.exceptionOrNull()

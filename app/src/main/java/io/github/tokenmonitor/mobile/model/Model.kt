@@ -73,7 +73,11 @@ data class Source(
 }
 
 @Serializable
-data class Breakdown(val name: String, val tokens: Long, val cost: Double? = null)
+data class Breakdown(
+    val name: String, val tokens: Long, val cost: Double? = null,
+    val unpriced: Long = 0, val parts: TokenParts? = null, val timing: Timing? = null,
+    val messages: Long? = null,
+)
 
 @Serializable
 data class Usage(
@@ -84,7 +88,13 @@ data class Usage(
     val output: Long? = null,
     val cacheRead: Long? = null,
     val unpriced: Long = 0,
-)
+    val cacheWrite: Long? = null,
+    val unclassified: Long? = null,
+    val timing: Timing? = null,
+    val clientModels: Map<String, List<Breakdown>> = emptyMap(),
+) {
+    val parts get() = TokenParts.fromTotal(tokens, output, cacheRead, cacheWrite, unclassified)
+}
 
 @Serializable
 data class Device(
@@ -93,10 +103,12 @@ data class Device(
     val stale: Boolean,
     val updated: Long?,
     val periods: Map<String, Breakdown>,
+    val id: String = "",
+    val info: DeviceInfo? = null,
 )
 
 @Serializable
-data class Day(val date: String, val usage: Usage, val activeMs: Long? = null)
+data class Day(val date: String, val usage: Usage, val activeMs: Long? = null, val messages: Long? = null)
 
 @Serializable
 data class HubUsage(
@@ -113,11 +125,19 @@ data class HubUsage(
     // Private session titles are only needed while viewing live data.
     @Transient val tasks: List<LiveTask>? = null,
     @Transient val omittedSessions: Long = 0,
+    @Transient val privateData: PrivateStats? = null,
+    val months: List<MonthUsage> = emptyList(),
+    val summary: HistorySummary? = null,
+    val deviceCount: Int? = null,
+    val preferences: HubPreferences = HubPreferences(),
+    // A pre-details cache can have the same upstream revision but lack monthly data and splits.
+    val historyFormat: Int = 0,
 ) {
     // Today in /api/history can lag behind the live aggregate. Replace, never sum,
     // that date, and do not label yesterday's cached counters as today's.
     fun calendar(): List<Day> {
-        val live = Day(date, today, days.find { it.date == date }?.activeMs)
+        val history = days.find { it.date == date }
+        val live = Day(date, today, history?.activeMs, history?.messages)
         return (days.filterNot { it.date == date } + live).sortedByDescending { it.date }
     }
 }
@@ -170,8 +190,9 @@ data class Account(
     val stale: Boolean = false,
     val updated: Long? = null,
     val identified: Boolean = true,
+    val info: AccountInfo? = null,
 ) {
-    val hasReading get() = windows.isNotEmpty() || spend?.meaningful == true
+    val hasReading get() = windows.isNotEmpty() || spend?.meaningful == true || info?.hasReading == true
     val available get() = status == "ok" || status == "rateLimited"
     fun canPin(window: Window) = identified && windows.count { it.name == window.name } == 1
 }
@@ -203,6 +224,7 @@ data class Saved(
     val widgetPins: Map<Int, Pin> = emptyMap(),
     val hubSeconds: Int = HUB_PUSH,
     val directSeconds: Int = 300,
+    val widgetContext: Boolean = false,
 ) {
     fun forWidget(id: Int) = widgetPins[id]?.let { copy(pin = it) } ?: this
 }
@@ -215,7 +237,9 @@ data class Reading(val account: Account, val connection: Connection) {
 val Saved.server get() = connections.firstOrNull { it.source.service.isHub }
 val Saved.hub get() = server?.snapshot?.hub
 val Saved.readings get() = connections.flatMap { link ->
-    link.snapshot?.accounts.orEmpty().map { Reading(it, link) }
+    val accounts = link.snapshot?.accounts.orEmpty()
+    val prefs = link.snapshot?.hub?.preferences
+    (prefs?.present(accounts) ?: accounts).map { Reading(it, link) }
 }
 
 fun Long.localDate(zone: ZoneId = ZoneId.systemDefault()): LocalDate =
