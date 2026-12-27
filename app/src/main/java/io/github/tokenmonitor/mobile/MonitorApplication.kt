@@ -6,12 +6,14 @@ import androidx.work.*
 import io.github.tokenmonitor.mobile.data.Repository
 import io.github.tokenmonitor.mobile.data.Vault
 import io.github.tokenmonitor.mobile.network.Gateway
+import io.github.tokenmonitor.mobile.updates.AppUpdates
 import io.github.tokenmonitor.mobile.widget.Widgets
 import kotlinx.coroutines.CancellationException
 import java.util.concurrent.TimeUnit
 
 class MonitorApplication : Application() {
     // Lazy by design. Xiaomi's :widgetProvider process reads only the display projection.
+    internal val updates by lazy { AppUpdates(this) }
     internal val repository by lazy {
         Repository(Vault(this), Gateway(), send = { Alerts.post(this, it) }) { saved ->
             schedule(if (saved.connections.isEmpty()) 0 else saved.intervalMinutes)

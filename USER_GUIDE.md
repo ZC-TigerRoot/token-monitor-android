@@ -1,16 +1,27 @@
 # Token Monitor 安卓版使用说明
 
-已升级到 2.0.0 的用户可直接查看[第 8 节](#8-监控预算和报告)，了解通知、额度预测、预算、隐私模式和月报导出。
+从 2.0.0 升级的用户可直接查看[应用更新](#应用更新)。通知、额度预测、预算、隐私模式和月报导出见[第 8 节](#8-监控预算和报告)。
 
 ## 1. 安装并预览
 
-- Android 8.0 及以上设备可安装 [2.0.0 通用版 APK](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.0.0/TokenMonitor-2.0.0.apk)。小米、Redmi 和 POCO 手机也建议先使用通用版。无需 Google Play 服务。
-- **已装 1.1.x、1.2.0 或 1.3.0 正式版可直接覆盖安装 2.0.0，无需卸载。** 两款安装包的包名和签名相同，选装其一。若已使用小米专属卡片，请安装 [2.0.0 小米实验版 APK](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.0.0/TokenMonitor-2.0.0-xiaomi-experimental.apk)，以保留专属卡片。调试版的连接和桌面组件与正式版分开保存。
+- Android 8.0 及以上设备可安装 [2.1.0 通用版 APK](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.1.0/TokenMonitor-2.1.0.apk)。小米、Redmi 和 POCO 手机也建议先使用通用版。无需 Google Play 服务。
+- **已装 1.1.x 至 2.0.0 正式版可直接覆盖安装 2.1.0，无需卸载。** 两款安装包的包名和签名相同，选装其一。若已使用小米专属卡片，请安装 [2.1.0 小米实验版 APK](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.1.0/TokenMonitor-2.1.0-xiaomi-experimental.apk)，以保留专属卡片。调试版的连接和桌面组件与正式版分开保存。
 - **已装 1.0.0 时请保留旧版。** 从 1.1.0 起使用新包名和签名，桌面名称为「Token Monitor Android」。可与旧版并存，需要重新连接 Hub、授权账户并添加新版小组件。旧版的凭据、历史和桌面设置不会自动迁移。
 - 第一次打开时，可以选择 **先看离线演示**。演示使用虚构数据，不访问服务器，也不会把示例数据写进桌面组件。
 - 点击右上角 **退出演示**，随后按需要连接同步服务器、添加直查账户，或者两个都用。
 
-安装前可核对 [SHA256SUMS.txt](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.0.0/SHA256SUMS.txt) 和[正式签名证书摘要](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.0.0/CERTIFICATE.txt)。更新同一正式包时需沿用原签名。卸载会清除本机凭据、缓存、组件设置和本机额度记录。
+安装前可核对 [SHA256SUMS.txt](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.1.0/SHA256SUMS.txt) 和[正式签名证书摘要](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.1.0/CERTIFICATE.txt)。更新同一正式包时需沿用原签名。卸载会清除本机凭据、缓存、组件设置和本机额度记录。
+
+### 应用更新
+
+2.1.0 起支持应用内更新。使用旧版时，请先从[发布页](https://github.com/ZC-TigerRoot/token-monitor-android/releases/latest)手动安装一次，并按上面的说明选择对应版本。
+
+1. 已连接账户或 Hub 的正式版默认每天检查一次 GitHub。发现新版本时，点 **概览 → 查看更新**。选择「稍后」后，仍可在 **设置 → 关于 → 应用更新** 里查看。未连接时可从欢迎页点 **检查更新**。离线演示不检查更新。
+2. 默认在非计费网络下自动下载。使用移动数据时可以点 **下载**，将消耗当前网络流量。更新面板中可单独关闭自动下载，关闭自动检查后仅手动更新。系统省电策略可能推迟后台任务。
+3. 首次安装可能需要点 **允许此来源安装应用**，在 Android 设置里允许 Token Monitor 安装应用。返回后点 **安装更新**，在系统安装器里确认。完成后可关闭这项权限。应用不会静默安装。
+4. 若提示校验或签名不符，请保留当前应用，核对发布页和安装来源。切勿为绕过签名错误而卸载，卸载会清除本地数据。自行签名的版本只能覆盖安装同一签名的 APK。调试版可以查看 GitHub 正式版信息，不能直接覆盖为正式版。
+
+<img src="docs/images/app-update.png" width="280" alt="应用更新面板，可手动检查并设置自动检查和下载">
 
 ### 主题色和二次元模式
 

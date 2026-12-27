@@ -2,13 +2,13 @@
 
 [Token Monitor](https://github.com/Javis603/token-monitor) 的独立安卓客户端，支持 Android 8.0（API 26）及以上。使用 Kotlin、Jetpack Compose、WorkManager 和 Android AppWidget 编写。手机可连接原有 Hub、直接查询服务商额度，也可同时启用两种数据源。无需修改电脑端或部署额外中转服务。
 
-**[下载通用版 APK · 2.0.0](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.0.0/TokenMonitor-2.0.0.apk)**　·　[小米实验版 APK · 2.0.0](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.0.0/TokenMonitor-2.0.0-xiaomi-experimental.apk)　·　[版本说明和全部附件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/tag/v2.0.0)　·　[SHA-256 校验文件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.0.0/SHA256SUMS.txt)
+**[下载通用版 APK · 2.1.0](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.1.0/TokenMonitor-2.1.0.apk)**　·　[小米实验版 APK · 2.1.0](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.1.0/TokenMonitor-2.1.0-xiaomi-experimental.apk)　·　[版本说明和全部附件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/tag/v2.1.0)　·　[SHA-256 校验文件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.1.0/SHA256SUMS.txt)
 
-**已安装 1.1.x、1.2.0 或 1.3.0 正式版的用户可直接覆盖升级，无需卸载。** 2.0.0 新增额度预警、预算、电脑任务通知、账户合并、隐私模式和可分享月报。升级后到 **设置 → 提醒与预算** 选择需要的通知，默认关闭。
+**已安装 1.1.x 至 2.0.0 正式版的用户，请手动下载对应的 2.1.0 安装包，直接覆盖升级，无需卸载。** 从 2.1.0 起，应用可从 GitHub 自动检查和下载新版本。更新偏好在 **设置 → 关于 → 应用更新** 中调整。
 
 两款安装包选装其一。大多数用户可选通用版，包括小米、Redmi 和 POCO 用户。若已使用小米专属卡片，请继续安装小米实验版。两款均可在 **设置 → 桌面小组件** 添加安卓原生 2×2 和 4×2 卡片。尚未在澎湃 OS 真机验证。
 
-1.0.0 和调试版与 2.0.0 正式版使用不同的包名。可保留旧版，在「Token Monitor Android」中重新连接账户和 Hub 并添加小组件。不同包名之间的数据不会自动迁移。
+1.0.0 和调试版与 2.1.0 正式版使用不同的包名。可保留旧版，在「Token Monitor Android」中重新连接账户和 Hub 并添加小组件。不同包名之间的数据不会自动迁移。
 
 **[安装、连接与澎湃 OS 桌面使用说明](USER_GUIDE.md)**　·　[接口与数据口径](docs/INTERFACES.md)　·　[构建与验证](docs/BUILD.md)
 
@@ -23,6 +23,10 @@
 ## 功能
 
 当前源码的二次元模式使用[12 款社区头像](docs/images/appearance-portraits.png)。GPT、ChatGPT 和 Codex 共用白龙娘。角色署名和非商业使用条件见[第三方说明](licenses/NOTICE.txt)。
+
+### 2.1.0 应用更新
+
+连接账户或 Hub 后，应用默认每天检查一次 [GitHub 最新正式版](https://github.com/ZC-TigerRoot/token-monitor-android/releases/latest)，在非计费网络下自动下载匹配的通用版或小米实验版。概览会提示新版本，由你确认安装。也可关闭自动下载或改为手动检查。未连接时可在欢迎页点 **检查更新**。详见[更新步骤](USER_GUIDE.md#应用更新)和[更新面板截图](docs/images/app-update.png)。
 
 ### 2.0.0 监控、预算和报告
 
@@ -100,6 +104,7 @@
 | `app/src/main/java/io/github/tokenmonitor/mobile/data` | 原子文件、Keystore、数据源和并发控制 |
 | `app/src/main/java/io/github/tokenmonitor/mobile/model` | 用量、额度、每日记录、显示与离线示例 |
 | `app/src/main/java/io/github/tokenmonitor/mobile/ui` | 中文界面、连接编辑、趋势和组件管理 |
+| `app/src/main/java/io/github/tokenmonitor/mobile/updates` | GitHub 正式版检查、下载、安装包校验与后台任务 |
 | `app/src/main/java/io/github/tokenmonitor/mobile/widget` | 组件显示摘要、RemoteViews、刷新和交互 |
 | `app/src/standard`、`app/src/xiaomi` | 变体专属组件清单。原生组件在 `main` 中共用，小米组件独立注册 |
 | `app/src/test`、`app/src/androidTest`、`tools` | 自动化用例和上游联调工具 |

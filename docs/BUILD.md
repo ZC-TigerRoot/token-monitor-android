@@ -71,6 +71,21 @@ TZ=UTC VERIFY_ANDROID=1 node tools/fixture-hub.cjs ../token-monitor
 
 若需要在测试机上查看联调效果，可在服务运行时使用 `adb reverse tcp:17329 tcp:17329`，再在测试机上填写 `http://127.0.0.1:17329`，勾选内网 HTTP，使用测试脚本内置的虚构密钥 `local-test-only`。完成后执行 `adb reverse --remove tcp:17329` 并停止测试服务。不要将这个虚构密钥用于生产环境。
 
+## GitHub 更新发布约定
+
+从 2.1.0 起，应用读取本仓库的 [GitHub 最新正式版链接](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases)。发布时请同时递增 `versionCode` 和三段数字的 `versionName`，使用对应的 `vX.Y.Z` 标签，正式版保持原包名和签名。通用版与小米实验版共用签名，客户端还会检查小米变体的 `miuiWidgetVersion` 标记。
+
+先在草稿中上传两个已签名安装包和 `SHA256SUMS.txt`，核对文件名和摘要后再发布为 Latest。以下以 2.1.0 为例，在发布文件目录执行。
+
+```sh
+VERSION=2.1.0
+sha256sum "TokenMonitor-$VERSION.apk" "TokenMonitor-$VERSION-xiaomi-experimental.apk" > SHA256SUMS.txt
+```
+
+校验文件使用 UTF-8，每个文件恰好一行，可同时列出其他附件。每次生成时使用最终签名后的 APK。更新客户端不会自动切换变体或安装预发布版。只推送 Git 标签无法触发更新。更换分发仓库时，需要同步修改 `GitHubReleases.kt` 中的仓库常量并向旧版用户提供首次升级途径。
+
+单元测试和 Compose 测试通过本地响应覆盖检查、下载、取消、错误、限频和设置。设备测试 `UpdatePackageDeviceTest` 使用 Android 包管理器读取实际签名与标记，并检查安装器的内容 URI。设备用例不会安装更新或更改系统安装权限。
+
 ## 发布与签名
 
 ```sh

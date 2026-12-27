@@ -26,7 +26,8 @@ import java.time.LocalDate
 import kotlin.math.min
 
 @Composable
-internal fun Welcome(connect: () -> Unit, direct: () -> Unit, sample: () -> Unit, appearance: @Composable () -> Unit) {
+internal fun Welcome(connect: () -> Unit, direct: () -> Unit, sample: () -> Unit, appearance: @Composable () -> Unit,
+                     updates: () -> Unit) {
     var customize by rememberSaveable { mutableStateOf(false) }
     if (customize) DetailSheet("外观", { customize = false }) { appearance() }
     @Composable
@@ -81,9 +82,10 @@ internal fun Welcome(connect: () -> Unit, direct: () -> Unit, sample: () -> Unit
         Spacer(Modifier.height(12.dp))
         Secondary("添加直查账户", icon = R.drawable.ic_key, onClick = direct)
         Spacer(Modifier.height(6.dp))
-        TextButton(onClick = sample, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-            Text("先看离线演示", color = colors.onSurfaceVariant)
-            Glyph(R.drawable.ic_arrow, size = 15.dp)
+        Row(Modifier.align(Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = sample) { Text("先看离线演示", color = colors.onSurfaceVariant) }
+            VerticalDivider(Modifier.padding(horizontal = 8.dp).height(14.dp), color = colors.outlineVariant)
+            TextButton(onClick = updates) { Text("检查更新", color = colors.onSurfaceVariant) }
         }
         Spacer(Modifier.height(16.dp))
         Row(Modifier.align(Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {

@@ -2,6 +2,14 @@
 
 参考上游 [Token Monitor 0.114.0](https://github.com/Javis603/token-monitor/tree/3b2f86ce0143827fde93683bbb5ed8d81727efe7)。Hub 只使用 GET。ChatGPT 授权、续期和 CodingPass 控制台的只读查询使用 POST。应用不会向 Hub 上传手机数据、注册设备或修改额度。上游接口和字段可能随版本和服务商政策变化。
 
+## GitHub 应用更新
+
+更新使用独立的 HTTPS 客户端，向本仓库的 [`releases/latest`](https://github.com/ZC-TigerRoot/token-monitor-android/releases/latest) 发出 GET 请求。只接受当前仓库 `releases/tag/v主.次.补丁` 形式的跳转。比较三个数字后，仅在发现更新时读取该标签的 `SHA256SUMS.txt`，从中精确匹配当前变体的文件名。请求不携带 Hub 地址、账户、密钥、用量或 GitHub 令牌。GitHub 可见正常的网络请求信息，包括 IP 地址和含版本号的 User-Agent。
+
+APK 从相同标签下载，文件跳转仅接受指定的 GitHub HTTPS 附件域名。校验清单上限 64 KiB，APK 上限 100 MiB。下载到应用私有缓存后，检查文件摘要、包名、版本名、递增的构建号、小米组件标记和本机签名。只有通过校验的 APK 才会进入可分享目录。点安装时再次校验，向系统安装器发放单个文件的临时只读权限。
+
+正式版的前台检查与 WorkManager 共用检查记录，自动检查成功后 24 小时内复用结果。失败后自动重试至少间隔 1 小时，手动检查不受此限制。更新偏好和公开版本信息与账户数据分开保存。小米组件进程不启动更新检查。
+
 ## Hub
 
 [Node 与电脑内置 Hub](https://github.com/Javis603/token-monitor/blob/3b2f86ce0143827fde93683bbb5ed8d81727efe7/src/hub/server.js) 以及 [Cloudflare Worker](https://github.com/Javis603/token-monitor/blob/3b2f86ce0143827fde93683bbb5ed8d81727efe7/worker/src/index.js) 使用同一套客户端代码。私有连接发送 `Authorization: Bearer <Hub Secret>`。公开模式只发无认证的公开统计请求，不能用它补全私有明细。

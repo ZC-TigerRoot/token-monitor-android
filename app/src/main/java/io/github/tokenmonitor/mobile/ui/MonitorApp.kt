@@ -28,11 +28,13 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.tokenmonitor.mobile.R
 import io.github.tokenmonitor.mobile.Alerts
+import io.github.tokenmonitor.mobile.MonitorApplication
 import io.github.tokenmonitor.mobile.TaskWatchService
 import io.github.tokenmonitor.mobile.data.Repository
 import io.github.tokenmonitor.mobile.data.State as MonitorState
 import io.github.tokenmonitor.mobile.model.*
 import io.github.tokenmonitor.mobile.network.explain
+import io.github.tokenmonitor.mobile.updates.AppUpdates
 import io.github.tokenmonitor.mobile.widget.Launch
 import io.github.tokenmonitor.mobile.widget.Widgets
 import kotlinx.coroutines.CancellationException
@@ -47,15 +49,16 @@ internal enum class Page(val title: String, val icon: Int) {
 }
 
 @Composable
-internal fun MonitorApp(repo: Repository, route: Launch = Launch()) {
+internal fun MonitorApp(repo: Repository, route: Launch = Launch(),
+                        updates: AppUpdates = (LocalContext.current.applicationContext as MonitorApplication).updates) {
     val state by repo.ui.collectAsStateWithLifecycle()
     MonitorTheme(state.saved.appearance) {
-        MonitorContent(repo, route, state)
+        MonitorContent(repo, route, state, updates)
     }
 }
 
 @Composable
-private fun MonitorContent(repo: Repository, route: Launch, state: MonitorState) {
+private fun MonitorContent(repo: Repository, route: Launch, state: MonitorState, updates: AppUpdates) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val snack = remember { SnackbarHostState() }
@@ -80,6 +83,11 @@ private fun MonitorContent(repo: Repository, route: Launch, state: MonitorState)
     var widgets by rememberSaveable { mutableStateOf(false) }
     var widgetId by rememberSaveable { mutableIntStateOf(0) }
     var confirmReset by remember { mutableStateOf(false) }
+    var showUpdates by rememberSaveable { mutableStateOf(false) }
+    fun openUpdates() {
+        showUpdates = true
+        if (updates.ui.value.release == null) updates.checkNow()
+    }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val busy = state.busy.isNotEmpty()
     LaunchedEffect(repo) { repo.load() }
@@ -219,6 +227,10 @@ private fun MonitorContent(repo: Repository, route: Launch, state: MonitorState)
     }
     val noSource = data.connections.isEmpty()
     val editor = draft
+    if (!state.locked) {
+        AutomaticUpdates(updates, state.saved.connections.isNotEmpty())
+        if (showUpdates && !demo) UpdateSheet(updates) { showUpdates = false }
+    }
     if (monitor && !noSource && !state.locked && editor == null) {
         BackHandler { monitor = false }
         DisplayBoard(data, now, demo, busy, state.streaming, { refresh() }, { monitor = false })
@@ -242,6 +254,7 @@ private fun MonitorContent(repo: Repository, route: Launch, state: MonitorState)
                 topBar = {
                     if (!fullScreen) Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
                         Header(page, data, busy, demo, now, state.streaming, ::exitDemo, { refresh() }, { choose = true }, { monitor = true }, ::privacy)
+                        if (!demo && page == Page.HOME) UpdateNotice(updates, ::openUpdates)
                         if (state.warning.isNotBlank()) Notice(state.warning, Modifier.padding(horizontal = 18.dp), warn = true)
                     }
                 },
@@ -278,7 +291,7 @@ private fun MonitorContent(repo: Repository, route: Launch, state: MonitorState)
                                     page = if (input.service.isHub) Page.HOME else Page.QUOTA
                                     message("连接成功，已保存到本机")
                                 })
-                            noSource -> Welcome(::addHub, { choose = true }, { widgets = false; demoRequested = true }, appearance)
+                            noSource -> Welcome(::addHub, { choose = true }, { widgets = false; demoRequested = true }, appearance, ::openUpdates)
                             feature != null -> FeatureScreen(requireNotNull(feature), data, now, demo, state.alertWarning,
                                 back = { feature = null }, update = ::update, message = ::message,
                                 saveRules = { rules ->
@@ -315,7 +328,8 @@ private fun MonitorContent(repo: Repository, route: Launch, state: MonitorState)
                                 { value -> runAction { repo.schedule(value); message("刷新设置已保存") } },
                                 { hub, seconds -> runAction { repo.foregroundInterval(hub, seconds); message("刷新设置已保存") } },
                                 { monitor = true }, ::manageWidgets, ::exitDemo, appearance,
-                                options = { OptionsCard(data, { feature = it }, ::privacy) })
+                                options = { OptionsCard(data, { feature = it }, ::privacy) },
+                                updateRow = { UpdateRow(updates, demo, ::openUpdates) })
                         }
                     }
                 }

@@ -36,7 +36,8 @@ internal fun Settings(
     schedule: (Int) -> Unit, foreground: (Boolean, Int) -> Unit, monitor: () -> Unit,
     widgets: () -> Unit, exit: () -> Unit,
     appearance: @Composable () -> Unit,
-    options: @Composable () -> Unit = {},
+    options: @Composable () -> Unit,
+    updateRow: @Composable () -> Unit,
 ) {
     var frequency by remember { mutableStateOf<Frequency?>(null) }
     val intervals = linkedMapOf(0 to "仅手动与打开时", 15 to "15 分钟", 30 to "30 分钟", 60 to "1 小时", 180 to "3 小时")
@@ -87,7 +88,11 @@ internal fun Settings(
                 fontSize = 12.sp, color = colors.onSurfaceVariant)
             Text("本机加密保存凭据和统计摘要。额度直查仅访问你配置的服务，应用不上传数据到 Hub。",
                 fontSize = 13.sp, lineHeight = 20.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
-            TextButton(onClick = { license = true }, contentPadding = PaddingValues(horizontal = 0.dp)) { Text("开源说明") }
+        }
+        CardBody(padding = 4.dp) {
+            updateRow()
+            HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = colors.outlineVariant)
+            SettingRow(R.drawable.ic_info, "开源说明", "许可与署名") { license = true }
         }
         if (demo) Primary("退出演示并连接", onClick = exit)
     })
