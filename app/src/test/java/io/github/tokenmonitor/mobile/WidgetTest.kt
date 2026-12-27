@@ -418,7 +418,7 @@ class WidgetTest {
         val pm = context.packageManager
         val xiaomi = BuildConfig.FLAVOR == "xiaomi"
         val app = pm.getApplicationInfo(context.packageName, PackageManager.GET_META_DATA)
-        assertEquals(if (xiaomi) 4 else 0, app.metaData?.getInt("miuiWidgetVersion") ?: 0)
+        assertEquals(if (xiaomi) 5 else 0, app.metaData?.getInt("miuiWidgetVersion") ?: 0)
         val refresh = pm.getReceiverInfo(ComponentName(context, RefreshReceiver::class.java), 0)
         assertFalse(refresh.exported)
         assertEquals(if (xiaomi) 4 else 2, Widgets.providers.size)

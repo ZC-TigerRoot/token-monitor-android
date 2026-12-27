@@ -2,17 +2,17 @@
 
 [Token Monitor](https://github.com/Javis603/token-monitor) 的独立安卓客户端，支持 Android 8.0（API 26）及以上。使用 Kotlin、Jetpack Compose、WorkManager 和 Android AppWidget 编写。手机可连接原有 Hub、直接查询服务商额度，也可同时启用两种数据源。无需修改电脑端或部署额外中转服务。
 
-**[下载通用版 APK · 1.2.0](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v1.2.0/TokenMonitor-1.2.0.apk)**　·　[小米实验版 APK · 1.2.0](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v1.2.0/TokenMonitor-1.2.0-xiaomi-experimental.apk)　·　[版本说明和全部附件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/tag/v1.2.0)　·　[SHA-256 校验文件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v1.2.0/SHA256SUMS.txt)
+**[下载通用版 APK · 1.3.0](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v1.3.0/TokenMonitor-1.3.0.apk)**　·　[小米实验版 APK · 1.3.0](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v1.3.0/TokenMonitor-1.3.0-xiaomi-experimental.apk)　·　[版本说明和全部附件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/tag/v1.3.0)　·　[SHA-256 校验文件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v1.3.0/SHA256SUMS.txt)
 
-**已安装 1.1.0、1.1.1 或 1.1.2 正式版的用户可直接覆盖升级，无需卸载。** 1.2.0 增加了平板 4×2 小组件展开布局、Hub 明细、月报和年度热力图。连接私有 Hub 后，可在手机上查看各项目的费用、会话的上下文占用和下一次订阅续费日期。
+**已安装 1.1.x 或 1.2.0 正式版的用户可直接覆盖升级，无需卸载。** 1.3.0 新增四套主题色、12 个二次元模型头像和每日额度图表。使用私有 Hub 和手机直查时，额度页还能标出两边匹配的账户。
 
 两款安装包选装其一。大多数用户可选通用版，包括小米、Redmi 和 POCO 用户。若已使用小米专属卡片，请继续安装小米实验版。两款均可在 **设置 → 桌面小组件** 添加安卓原生 2×2 和 4×2 卡片。尚未在澎湃 OS 真机验证。
 
-1.0.0 的包名和签名与 1.2.0 不同。可保留旧版，在「Token Monitor Android」中重新连接账户和 Hub 并添加小组件。旧版数据不会自动迁移。
+1.0.0 的包名和签名与 1.3.0 不同。可保留旧版，在「Token Monitor Android」中重新连接账户和 Hub 并添加小组件。旧版数据不会自动迁移。
 
 **[安装、连接与澎湃 OS 桌面使用说明](USER_GUIDE.md)**　·　[接口与数据口径](docs/INTERFACES.md)　·　[构建与验证](docs/BUILD.md)
 
-![横屏显示器模式，使用离线演示数据](docs/images/monitor.png)
+![横屏显示器使用 Claude 橙主题、二次元模式和离线演示数据](docs/images/appearance-board.png)
 
 | 概览 | 用量趋势 | 额度 |
 | --- | --- | --- |
@@ -22,13 +22,18 @@
 
 ## 功能
 
-### 外观（开发版）
+### 1.3.0 新功能
 
-在欢迎页点右上角的调色盘，或打开 **设置 → 外观**，可选择 GPT 绿、Claude 橙、DeepSeek 蓝和 Grok 黄。明暗跟随系统。开启 **二次元模式** 后，应用和桌面卡片会为能识别的模型显示原创头像。两项选择独立保存在本机。
+- **主题色和模型头像**　在欢迎页点右上角的调色盘，或打开 **设置 → 外观**，可选 GPT 绿、Claude 橙、DeepSeek 蓝和 Grok 黄。明暗跟随系统。二次元模式可以独立开关，[12 个原创头像](docs/images/appearance-portraits.png)随应用提供。
+- **每日额度图表**　在概览点账户右侧的图表，或在额度页点「每日记录」，查看近 7 天或 14 天的余额、剩余比例或服务商提供的消费。左右滑动可对照同一天的多个额度窗口。
+- **跨来源账户识别**　私有 Hub 与手机直查可在本机比对账户、密钥或共享额度池。匹配后，两张卡片会标出对方的来源和名称，各自的历史、刷新和桌面固定项保持独立。
+- **桌面小组件**　卡片可显示主题色和角色头像。缓存状态由时间标注，各窗口根据自己的读数显示低额度提醒。Android 8–11 的桌面组件进度条沿用默认色。
 
-[查看外观设置](docs/images/appearance-settings.png)　·　[预览 12 个模型头像](docs/images/appearance-portraits.png)
+| 外观设置 | 每日额度图表 | 跨来源账户识别 |
+| --- | --- | --- |
+| ![选中 DeepSeek 蓝并开启二次元模式](docs/images/appearance-settings.png) | ![同一天的 5 小时和每周剩余额度](docs/images/quota-history.png) | ![两张示例卡片标注同一账户](docs/images/quota-matched.png) |
 
-### 1.2.0 新功能
+### Hub 明细与趋势报告
 
 首次打开时可选择「先看离线演示」。实际可见的明细取决于设备上报内容和服务商支持情况。
 
@@ -66,7 +71,7 @@
 
 <img src="docs/images/widget-4x2-tablet.png" width="600" alt="平板上的 4×2 用量总览，同时显示今日、本月、累计用量以及 5 小时和每周额度">
 
-[深色模式示例](docs/images/widget-4x2-tablet-night.png)　·　[平板上的小组件设置与预览](docs/images/tablet-widgets.png)
+[Grok 黄和二次元头像](docs/images/appearance-widget-night.png)　·　[深色模式示例](docs/images/widget-4x2-tablet-night.png)　·　[平板上的小组件设置与预览](docs/images/tablet-widgets.png)
 
 ## 项目结构
 
