@@ -20,13 +20,13 @@ import kotlinx.coroutines.CancellationException
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DetailSheet(title: String, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun DetailSheet(title: String, close: () -> Unit, closeLabel: String = "完成", content: @Composable ColumnScope.() -> Unit) {
     ModalBottomSheet(onDismissRequest = close, containerColor = colors.background,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                TextButton(onClick = close) { Text("完成") }
+                TextButton(onClick = close) { Text(closeLabel) }
             }
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp), content = content)

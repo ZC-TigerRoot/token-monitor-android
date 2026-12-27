@@ -212,7 +212,7 @@ internal object Widgets {
             val theme = data.theme
             color(context, R.id.widget_refresh, theme.accent, "setColorFilter")
             setViewVisibility(R.id.widget_avatar, if (data.avatar == null) View.GONE else View.VISIBLE)
-            data.avatar?.let { setImageViewResource(R.id.widget_avatar, it.drawable) }
+            setImageViewBitmap(R.id.widget_avatar, data.avatar?.portrait(context.resources))
             setTextViewText(R.id.widget_provider, data.title(wide, now))
             val expired = window?.elapsed(now) == true
             setTextViewText(R.id.widget_value, when {
@@ -221,7 +221,7 @@ internal object Widgets {
                 else -> window?.headline(true) ?: "—"
             })
             val headlineColor = if (usageOnly && data.hubError) theme.alert else theme.accent
-            bindMeter(context, R.id.widget_value, R.id.widget_meter, window, now, theme, headlineColor)
+            bindMeter(context, R.id.widget_value, R.id.widget_meter, window, now, theme, data.low, headlineColor)
             val label = when {
                 usageOnly -> "估算 ${data.cost}"
                 data.missingPin -> "额度不可用"
@@ -249,7 +249,7 @@ internal object Widgets {
                 setTextViewText(R.id.widget_lifetime_title, lines.getOrNull(1)?.first.orEmpty())
                 setTextViewText(R.id.widget_lifetime, lines.getOrNull(1)?.second.orEmpty())
                 val tone = when {
-                    data.tokens == null -> theme.quotaColor(data.secondary, now, R.color.widget_text)
+                    data.tokens == null -> theme.quotaColor(data.secondary, now, R.color.widget_text, data.secondaryLow)
                     data.hubError -> theme.alert
                     else -> R.color.widget_text
                 }
@@ -260,15 +260,15 @@ internal object Widgets {
     }
 
     // The cache timestamp indicates freshness. Only the window's own balance triggers a low-quota alert.
-    private fun ThemeColor.quotaColor(window: Window?, now: Long, normal: Int) = when {
+    private fun ThemeColor.quotaColor(window: Window?, now: Long, normal: Int, low: Boolean?) = when {
         window?.elapsed(now) == true -> R.color.widget_muted
-        (window?.percentLeft ?: 100.0) <= 20.0 -> alert
+        low ?: ((window?.percentLeft ?: 100.0) <= 20.0) -> alert
         else -> normal
     }
 
     private fun RemoteViews.bindMeter(context: Context, valueId: Int, meterId: Int, window: Window?,
-                                      now: Long, theme: ThemeColor, normal: Int = theme.accent) {
-        color(context, valueId, theme.quotaColor(window, now, normal))
+                                      now: Long, theme: ThemeColor, low: Boolean?, normal: Int = theme.accent) {
+        color(context, valueId, theme.quotaColor(window, now, normal, low))
         val ratio = window?.meterValue?.takeIf { window.meter && !window.elapsed(now) }
         setViewVisibility(meterId, if (ratio != null) View.VISIBLE else View.GONE)
         if (ratio != null) {
@@ -312,7 +312,7 @@ internal object Widgets {
             setTextViewText(R.id.widget_secondary_window, other.caption())
             setTextViewText(R.id.widget_secondary_value, other.headline(true))
             setTextViewText(R.id.widget_secondary_meta, data.quotaMeta(now, other))
-            bindMeter(context, R.id.widget_secondary_value, R.id.widget_secondary_meter, other, now, data.theme)
+            bindMeter(context, R.id.widget_secondary_value, R.id.widget_secondary_meter, other, now, data.theme, data.secondaryLow)
         }
     }
 }

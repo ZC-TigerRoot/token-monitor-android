@@ -39,7 +39,8 @@ class AppearanceTest {
 
     @Test fun modelsAndProviderAliasesUseTheSamePortraitWithoutMatchingUnrelatedTools() {
         val names = mapOf(
-            ModelAvatar.GPT to listOf("codex", "openai", "ChatGPT", "openai/gpt-5.4", "o3-mini"),
+            ModelAvatar.GPT to listOf("codex", "Codex CLI", "openai-codex", "openai/codex-mini", "gpt-5-codex",
+                "openai", "ChatGPT", "openai/gpt-5.4", "o3-mini"),
             ModelAvatar.CLAUDE to listOf("anthropic", "CLAUDE", "vendor/anthropic/claude-sonnet-4-6"),
             ModelAvatar.DEEPSEEK to listOf("deepseek", "dsh", "DeepSeek-R1:8b"),
             ModelAvatar.GROK to listOf("xai", "xAI/grok-4", "grok"),

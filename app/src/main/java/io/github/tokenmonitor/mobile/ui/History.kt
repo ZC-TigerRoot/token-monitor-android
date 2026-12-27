@@ -156,6 +156,9 @@ private fun Report(report: HistoryReport, mode: Int, today: LocalDate, warning: 
     }
     val available = points.mapNotNull { it.second }
     val headline = remember(available, metric) { totals(available, metric) }
+    val comparison = remember(report.days, daily, start, end, metric) {
+        if (daily) report.days.comparePeriods(start, end, metric) else null
+    }
     val byYear = remember(calendar, year) { calendar.filterKeys { it.year == year } }
     AdaptiveFeed(first = {
         if (warning.isNotBlank()) item { Notice(warning) }
@@ -197,6 +200,8 @@ private fun Report(report: HistoryReport, mode: Int, today: LocalDate, warning: 
                     Caption(listOf("已记录的 Token", "已记录的估算费用", "已记录的活跃时间", "已记录的计费调用")[metric])
                     Text(headline, fontFamily = digits, fontWeight = FontWeight.Bold, fontSize = 27.sp, maxLines = 1,
                         letterSpacing = (-.7).sp, overflow = TextOverflow.Ellipsis)
+                    if (daily && comparison != null) Caption("较前 $span 天 ${comparison.label}" +
+                        if (end == today) " · 本期含今天" else "", tint = colors.primary)
                     Spacer(Modifier.height(12.dp))
                     if (heat) {
                         Heatmap(year, byYear, metric) { picked = it.point() }
@@ -242,6 +247,12 @@ private fun Report(report: HistoryReport, mode: Int, today: LocalDate, warning: 
     picked?.let { point ->
         DetailSheet(point.key, { picked = null }) {
             UsageCard(point.usage, point.active, point.calls)
+            val month = point.key.length == 7
+            val delta = if (month) report.days.monthDelta(YearMonth.parse(point.key), today, metric)
+                else LocalDate.parse(point.key).let { report.days.comparePeriods(it, it, metric) }
+            val name = listOf("Token", "估算费用", "活跃时间", "计费调用")[metric]
+            if (delta != null) Caption("$name · " + (if (month) "较上月同期 " else "较前一日 ") + delta.label,
+                tint = colors.primary)
             if (canOpenRange && point.key.length == 10 && LocalDate.parse(point.key) >= latest.minusDays(30)) {
                 Secondary("查看当天会话与项目", icon = R.drawable.ic_layers) { picked = null; openRange(point.key) }
             }

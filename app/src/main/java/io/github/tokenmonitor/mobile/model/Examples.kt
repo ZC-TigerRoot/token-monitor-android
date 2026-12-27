@@ -115,7 +115,20 @@ object Examples {
                 }
                 result = Connection(source, Snapshot(at, hub, values)).withRecordsFrom(result)
             }
-            return requireNotNull(result)
+            val value = requireNotNull(result)
+            val sampled = accounts.associate { a ->
+                a.id to a.windows.mapNotNull { window ->
+                    val left = window.availableValue ?: return@mapNotNull null
+                    val step = when {
+                        a.provider == "claude" && window.name == "每周" -> 2.0
+                        window.name == "每周" -> 0.1
+                        else -> 1.5
+                    }
+                    WindowSeries(window.name, window.metric, window.sampleUnit, a.plan, window.limit,
+                        window.resetsAt, (4 downTo 0).map { Sample(now - it * 900_000L, left + step * it) })
+                }
+            }
+            return value.copy(samples = sampled)
         }
         return Saved(listOf(sample(record, accounts, usage), sample(local, listOf(balance))),
             pin = Pin(accounts.first().id, "5 小时"))

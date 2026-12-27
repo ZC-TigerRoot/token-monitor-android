@@ -26,28 +26,36 @@ internal data class WidgetData(
     val contextPercent: Double? = null,
     val theme: ThemeColor = ThemeColor.GPT,
     val avatar: ModelAvatar? = null,
+    val low: Boolean? = null,
+    val secondaryLow: Boolean? = null,
 ) {
     companion object {
         private fun Usage.estimate() = cost?.let { cost(it, unpriced, short = true) }
 
         fun from(saved: Saved, now: Long): WidgetData {
+            val privacy = saved.options.privacy
             val choice = saved.selected(now)
             val hub = saved.hub
             val read = choice?.entry
             val item = choice?.window
+            val other = read?.account?.windows?.firstOrNull {
+                it.name != item?.name && it.meaningful && !it.elapsed(now) && it.metric != Metric.SPEND
+            }
+            fun customWarning(window: Window?) = if (window == null || read == null ||
+                read.warnAt == 20 && read.wallet == null) null else read.low(window)
             return WidgetData(
                 hasSources = saved.connections.isNotEmpty(),
                 tokens = hub?.today?.tokens, day = hub?.date.orEmpty(),
                 monthTokens = hub?.month?.tokens, allTimeTokens = hub?.allTime?.tokens,
-                monthCost = hub?.month?.estimate(), allTimeCost = hub?.allTime?.estimate(),
-                cost = hub?.today?.let { it.estimate() ?: "—" }.orEmpty(),
+                monthCost = if (privacy) null else hub?.month?.estimate(),
+                allTimeCost = if (privacy) null else hub?.allTime?.estimate(),
+                cost = if (privacy) "—" else hub?.today?.let { it.estimate() ?: "—" }.orEmpty(),
                 hubAt = saved.server?.snapshot?.fetchedAt,
                 hubError = !saved.server?.error.isNullOrEmpty(),
-                provider = read?.account?.title.orEmpty(),
-                window = item?.copy(detail = ""),
-                secondary = read?.account?.windows?.firstOrNull {
-                    it.name != item?.name && it.meaningful && !it.elapsed(now) && it.metric != Metric.SPEND
-                }?.copy(detail = ""),
+                provider = read?.account?.let { if (privacy) publicName(it.provider) else it.title }.orEmpty(),
+                window = if (privacy) item?.masked() else item?.copy(detail = ""),
+                secondary = if (privacy) other?.masked() else other?.copy(detail = ""),
+                low = customWarning(item), secondaryLow = customWarning(other),
                 observedAt = read?.account?.updated ?: read?.connection?.snapshot?.fetchedAt,
                 quotaError = read?.cached == true,
                 missingPin = saved.pin != null && choice == null,

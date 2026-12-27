@@ -16,7 +16,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.Font
@@ -216,7 +219,8 @@ internal fun brandColor(id: String): Color = when (id.lowercase()) {
 internal fun Logo(id: String, size: Dp = 40.dp, model: String? = null) {
     val avatar = if (LocalAppearance.current.animeMode) ModelAvatar.find(model ?: id) else null
     if (avatar != null) {
-        Image(painterResource(avatar.drawable), null, Modifier.size(size).clip(RoundedCornerShape(size * .34f)))
+        Image(avatar.portrait(LocalContext.current.resources).asImageBitmap(), null,
+            Modifier.size(size), filterQuality = FilterQuality.Medium)
         return
     }
     val icon = logoId(id)

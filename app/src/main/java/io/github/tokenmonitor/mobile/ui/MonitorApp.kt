@@ -27,6 +27,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.tokenmonitor.mobile.R
+import io.github.tokenmonitor.mobile.Alerts
+import io.github.tokenmonitor.mobile.TaskWatchService
 import io.github.tokenmonitor.mobile.data.Repository
 import io.github.tokenmonitor.mobile.data.State as MonitorState
 import io.github.tokenmonitor.mobile.model.*
@@ -58,6 +60,7 @@ private fun MonitorContent(repo: Repository, route: Launch, state: MonitorState)
     val scope = rememberCoroutineScope()
     val snack = remember { SnackbarHostState() }
     var monitor by rememberSaveable { mutableStateOf(false) }
+    var feature by rememberSaveable { mutableStateOf<Feature?>(null) }
     var page by rememberSaveable { mutableStateOf(Page.HOME) }
     var detailTab by rememberSaveable { mutableStateOf(DetailTab.SESSIONS) }
     var detailPeriod by rememberSaveable { mutableStateOf("today") }
@@ -67,7 +70,10 @@ private fun MonitorContent(repo: Repository, route: Launch, state: MonitorState)
     var demoRequested by rememberSaveable { mutableStateOf(false) }
     val demo = demoRequested && state.saved.connections.isEmpty()
     val sample = remember(demo) { if (demo) Examples.data(System.currentTimeMillis()) else null }
-    val data = sample?.copy(appearance = state.saved.appearance) ?: state.saved
+    var demoOptions by remember(demo) { mutableStateOf(MonitorOptions()) }
+    val data = remember(sample, demoOptions, state.saved) {
+        sample?.copy(appearance = state.saved.appearance, options = demoOptions)?.privateView() ?: state.saved
+    }
     val session: EditorSession = viewModel()
     var draft by session.draft
     var choose by remember { mutableStateOf(false) }
@@ -81,8 +87,9 @@ private fun MonitorContent(repo: Repository, route: Launch, state: MonitorState)
     val sync = state.ready && !state.locked && !demo && draft == null && data.connections.any {
         if (it.source.service.isHub) data.hubCadence != 0 else data.directSeconds > 0
     }
-    LaunchedEffect(owner, repo, sync, data.server?.source, data.hubCadence) {
-        if (sync && data.hubCadence == HUB_PUSH && data.server != null) {
+    val watchUntil by TaskWatchService.until.collectAsStateWithLifecycle()
+    LaunchedEffect(owner, repo, sync, state.hubGeneration, data.hubCadence, watchUntil) {
+        if (sync && data.hubCadence == HUB_PUSH && data.server != null && watchUntil == 0L) {
             owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { repo.watchHub() }
         }
     }
@@ -101,14 +108,22 @@ private fun MonitorContent(repo: Repository, route: Launch, state: MonitorState)
         }
     }
     LaunchedEffect(route) {
-        if (route.action in listOf(Widgets.OPEN_QUOTA, Widgets.OPEN_USAGE, Widgets.REFRESH, Widgets.SETUP)) {
+        if (route.action in listOf(Widgets.OPEN_QUOTA, Widgets.OPEN_USAGE, Widgets.REFRESH, Widgets.SETUP,
+                Alerts.OPEN_LEDGER, Alerts.OPEN_BUDGET, Alerts.OPEN_TASKS)) {
             monitor = false
+            feature = if (route.action == Alerts.OPEN_BUDGET) Feature.ALERTS else null
             session.cancel()
             draft = null
             widgets = route.action == Widgets.SETUP
             widgetId = route.widgetId
             choose = false
-            page = if (route.action in listOf(Widgets.OPEN_QUOTA, Widgets.SETUP)) Page.QUOTA else Page.HOME
+            page = when (route.action) {
+                Widgets.OPEN_QUOTA, Widgets.SETUP -> Page.QUOTA
+                Alerts.OPEN_LEDGER -> { detailTab = DetailTab.LEDGER; detailPeriod = "today"; Page.DETAIL }
+                Alerts.OPEN_TASKS -> { detailTab = DetailTab.SESSIONS; detailPeriod = "today"; detailDevice = ""; Page.DETAIL }
+                Alerts.OPEN_BUDGET -> Page.SETTINGS
+                else -> Page.HOME
+            }
         }
     }
 
@@ -124,6 +139,13 @@ private fun MonitorContent(repo: Repository, route: Launch, state: MonitorState)
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { message(e.explain()) }
         }
+    }
+    fun update(change: (MonitorOptions) -> MonitorOptions) {
+        if (demo) demoOptions = change(demoOptions)
+        else runAction { repo.updateOptions(change) }
+    }
+    fun privacy() {
+        update { it.copy(privacy = !it.privacy) }
     }
     fun addHub() { draft = data.server?.source ?: Source(Service.HUB) }
     fun details(tab: DetailTab, period: String = "today", device: String = "") {
@@ -148,6 +170,7 @@ private fun MonitorContent(repo: Repository, route: Launch, state: MonitorState)
     fun exitDemo() {
         demoRequested = false
         widgets = false
+        feature = null
         page = Page.HOME
     }
     fun refresh(id: String? = null) {
@@ -179,8 +202,9 @@ private fun MonitorContent(repo: Repository, route: Launch, state: MonitorState)
         widgetId = 0
         widgets = true
     }
-    BackHandler(enabled = !monitor && draft == null && !choose && (widgets || page != Page.HOME || demo)) {
+    BackHandler(enabled = !monitor && draft == null && !choose && (widgets || feature != null || page != Page.HOME || demo)) {
         when {
+            feature != null -> feature = null
             widgets -> widgets = false
             page == Page.DETAIL && detailPeriod !in periodKeys -> page = Page.HISTORY
             page != Page.HOME -> page = Page.HOME
@@ -200,7 +224,7 @@ private fun MonitorContent(repo: Repository, route: Launch, state: MonitorState)
         DisplayBoard(data, now, demo, busy, state.streaming, { refresh() }, { monitor = false })
         return
     }
-    val fullScreen = noSource || editor != null || widgets || state.locked
+    val fullScreen = noSource || editor != null || widgets || state.locked || feature != null
     val appearance: @Composable () -> Unit = {
         AppearanceCard(data.appearance,
             onTheme = { theme -> runAction { repo.updateAppearance { it.copy(theme = theme) } } },
@@ -217,7 +241,7 @@ private fun MonitorContent(repo: Repository, route: Launch, state: MonitorState)
                 snackbarHost = { SnackbarHost(snack) },
                 topBar = {
                     if (!fullScreen) Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-                        Header(page, data, busy, demo, now, state.streaming, ::exitDemo, { refresh() }, { choose = true }, { monitor = true })
+                        Header(page, data, busy, demo, now, state.streaming, ::exitDemo, { refresh() }, { choose = true }, { monitor = true }, ::privacy)
                         if (state.warning.isNotBlank()) Notice(state.warning, Modifier.padding(horizontal = 18.dp), warn = true)
                     }
                 },
@@ -255,27 +279,43 @@ private fun MonitorContent(repo: Repository, route: Launch, state: MonitorState)
                                     message("连接成功，已保存到本机")
                                 })
                             noSource -> Welcome(::addHub, { choose = true }, { widgets = false; demoRequested = true }, appearance)
+                            feature != null -> FeatureScreen(requireNotNull(feature), data, now, demo, state.alertWarning,
+                                back = { feature = null }, update = ::update, message = ::message,
+                                saveRules = { rules ->
+                                    fun apply(current: MonitorOptions) = current.copy(
+                                        alerts = if (current.privacy) rules.copy(dailyBudget = current.alerts.dailyBudget,
+                                            monthlyBudget = current.alerts.monthlyBudget, wallets = current.alerts.wallets) else rules)
+                                    if (demo) {
+                                        demoOptions = apply(demoOptions)
+                                        message("已应用到本次演示")
+                                    } else runAction {
+                                        repo.updateOptions(::apply)
+                                        message("提醒与预算已保存")
+                                        if (rules.enabled) repo.refresh()
+                                    }
+                                })
                             widgets -> WidgetSettings(data, now, demo, widgetId, onBack = { widgets = false },
                                 pin = ::widgetPin, showContext = { enabled -> runAction { repo.showWidgetContext(enabled) } })
                             page == Page.HOME -> Overview(data, now, demo, ::addHub, { choose = true }, ::navigate) { tab, period ->
                                 details(tab, period)
                             }
-                            page == Page.HISTORY -> reports.SaveableStateProvider("history-${data.server?.source?.id}") {
+                            page == Page.HISTORY -> reports.SaveableStateProvider("history-${data.server?.source?.id}-${data.options.privacy}") {
                                 History(data, now, ::addHub, repo, demo, detailRefresh) { date, device ->
                                     details(DetailTab.SESSIONS, date, device)
                                 }
                             }
-                            page == Page.DETAIL -> key(data.server?.source, demo) {
+                            page == Page.DETAIL -> key(data.server?.source, demo, data.options.privacy) {
                                 HubDetails(data, now, demo, repo, detailTab, detailPeriod, detailDevice, detailRefresh,
                                     ::addHub, { detailTab = it }, { detailPeriod = "today" })
                             }
                             page == Page.QUOTA -> Quotas(data, now, demo, ::pin, { choose = true },
-                                { page = Page.SETTINGS }, ::manageWidgets)
+                                { page = Page.SETTINGS }, ::manageWidgets, ::update)
                             else -> Settings(data, now, demo, state.busy, ::addHub,
                                 { draft = it }, { choose = true }, ::refresh,
                                 { value -> runAction { repo.schedule(value); message("刷新设置已保存") } },
                                 { hub, seconds -> runAction { repo.foregroundInterval(hub, seconds); message("刷新设置已保存") } },
-                                { monitor = true }, ::manageWidgets, ::exitDemo, appearance)
+                                { monitor = true }, ::manageWidgets, ::exitDemo, appearance,
+                                options = { OptionsCard(data, { feature = it }, ::privacy) })
                         }
                     }
                 }
@@ -317,7 +357,7 @@ private fun Navigation(page: Page, change: (Page) -> Unit) {
 
 @Composable
 private fun Header(page: Page, data: Saved, busy: Boolean, demo: Boolean, now: Long, streaming: Boolean, exit: () -> Unit,
-                   refresh: () -> Unit, add: () -> Unit, monitor: () -> Unit) {
+                   refresh: () -> Unit, add: () -> Unit, monitor: () -> Unit, privacy: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 9.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
         if (page == Page.HOME) {
@@ -350,6 +390,10 @@ private fun Header(page: Page, data: Saved, busy: Boolean, demo: Boolean, now: L
                     }, color = colors.onSurfaceVariant, fontSize = 11.sp, lineHeight = 16.sp)
                 }
             }
+        }
+        if (data.options.privacy || page == Page.HOME && !demo) {
+            GlyphButton(R.drawable.ic_shield, if (data.options.privacy) "退出隐私模式" else "开启隐私模式",
+                tint = if (data.options.privacy) colors.primary else colors.onSurfaceVariant, onClick = privacy)
         }
         if (page == Page.HOME) GlyphButton(R.drawable.ic_screen, "显示器模式", onClick = monitor)
         if (demo) {

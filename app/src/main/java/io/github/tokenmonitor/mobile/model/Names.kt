@@ -17,6 +17,8 @@ private val names = mapOf(
 
 fun displayName(provider: String): String = names[provider] ?: provider.replaceFirstChar { it.uppercase() }
 
+internal fun publicName(provider: String): String = names[provider.lowercase()] ?: "其他服务"
+
 fun windowName(label: String, kind: String, minutes: Long? = null): String {
     return when (label.lowercase()) {
         "5-hour", "5 hour", "5h", "5 hours", "5-hour limit" -> "5 小时"

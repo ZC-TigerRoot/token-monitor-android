@@ -36,6 +36,7 @@ internal fun Settings(
     schedule: (Int) -> Unit, foreground: (Boolean, Int) -> Unit, monitor: () -> Unit,
     widgets: () -> Unit, exit: () -> Unit,
     appearance: @Composable () -> Unit,
+    options: @Composable () -> Unit = {},
 ) {
     var frequency by remember { mutableStateOf<Frequency?>(null) }
     val intervals = linkedMapOf(0 to "仅手动与打开时", 15 to "15 分钟", 30 to "30 分钟", 60 to "1 小时", 180 to "3 小时")
@@ -45,6 +46,7 @@ internal fun Settings(
         if (demo) Notice("正在查看离线示例。退出演示后即可添加自己的服务器和账户。")
         Section("外观")
         appearance()
+        options()
         Section("同步服务器")
         val server = data.server
         if (server == null) {
@@ -54,10 +56,10 @@ internal fun Settings(
                 Spacer(Modifier.height(14.dp))
                 Primary("连接同步服务器", icon = R.drawable.ic_cloud, onClick = hub)
             }
-        } else SourceItem(server, now, demo, busy, refresh, edit)
+        } else SourceItem(server, now, demo || data.options.privacy, busy, refresh, edit)
         Section("手机直查")
         val direct = data.connections.filterNot { it.source.service.isHub }
-        direct.forEach { SourceItem(it, now, demo, busy, refresh, edit) }
+        direct.forEach { SourceItem(it, now, demo || data.options.privacy, busy, refresh, edit) }
         if (!demo) Secondary("添加直查账户", icon = R.drawable.ic_plus, onClick = add)
     }, second = {
         Section("刷新与桌面")
@@ -170,7 +172,7 @@ private fun SourceItem(connection: Connection, now: Long, demo: Boolean, busy: S
 }
 
 @Composable
-private fun SettingRow(icon: Int, title: String, detail: String, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun SettingRow(icon: Int, title: String, detail: String, enabled: Boolean = true, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(panel).clickable(enabled = enabled, onClick = onClick)
         .padding(horizontal = 13.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
         Glyph(icon, size = 20.dp, tint = colors.primary)
@@ -231,7 +233,8 @@ internal fun WidgetSettings(data: Saved, now: Long, demo: Boolean, startId: Int,
             if (widget.missingPin) Notice("所选额度暂不可用，请重新选择或等待下次刷新。", warn = true)
             CardBody(padding = 6.dp) {
                 if (slot == null) {
-                    ChoiceRow("自动选择", "优先显示可用的直查额度", choicePin == null, !demo) { pin(0, null) }
+                    ChoiceRow("自动选择", if (data.options.attentionWidget) "优先显示最需关注的额度" else "优先显示可用的直查额度",
+                        choicePin == null, !demo) { pin(0, null) }
                 } else {
                     ChoiceRow("跟随默认", "默认选择变更时同步更新", choicePin == null, !demo) { pin(activeId, null) }
                 }

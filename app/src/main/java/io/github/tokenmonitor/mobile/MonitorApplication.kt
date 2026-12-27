@@ -13,8 +13,9 @@ import java.util.concurrent.TimeUnit
 class MonitorApplication : Application() {
     // Lazy by design. Xiaomi's :widgetProvider process reads only the display projection.
     internal val repository by lazy {
-        Repository(Vault(this), Gateway()) { saved ->
+        Repository(Vault(this), Gateway(), send = { Alerts.post(this, it) }) { saved ->
             schedule(if (saved.connections.isEmpty()) 0 else saved.intervalMinutes)
+            Alerts.reconcile(this, saved)
             Widgets.publish(this, saved)
         }
     }

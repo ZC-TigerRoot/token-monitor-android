@@ -16,7 +16,7 @@ private fun Source.sameRegion(remote: Account): Boolean {
 
 private data class Pairing(val hub: Account, val direct: Account, val kind: MatchKind)
 
-private fun Saved.accountMatches(): Map<String, AccountMatch> {
+private fun Saved.accountMatches(links: MutableMap<String, String>): Map<String, AccountMatch> {
     val privateHub = server?.takeUnless { it.source.publicStats } ?: return emptyMap()
     if (connections.size < 2) return emptyMap()
     val accounts = readings
@@ -53,6 +53,7 @@ private fun Saved.accountMatches(): Map<String, AccountMatch> {
             matched[first.hub.id] = AccountMatch(first.kind, first.direct.label, number, group.size)
             group.forEach { pair ->
                 matched[pair.direct.id] = AccountMatch(pair.kind, pair.hub.label, number)
+                if (pair.kind == MatchKind.ACCOUNT) links[pair.direct.id] = pair.hub.id
             }
         }
     }
@@ -61,13 +62,15 @@ private fun Saved.accountMatches(): Map<String, AccountMatch> {
 
 /** Only the display result crosses into the UI. Recompute it after every edit, refresh and removal. */
 internal fun Saved.forDisplay(): Saved {
-    val matches = accountMatches()
+    val links = mutableMapOf<String, String>()
+    val matches = accountMatches(links)
     return copy(connections = connections.map { link ->
         val snapshot = link.snapshot
         val visible = if (snapshot == null || snapshot.accounts.none {
                 it.profileKey != null || it.keyAliases.isNotEmpty() || it.match != null || it.id in matches
             }) snapshot else snapshot.copy(accounts = snapshot.accounts.map { account ->
-            account.copy(profileKey = null, keyAliases = emptyList(), match = matches[account.id])
+            account.copy(profileKey = null, keyAliases = emptyList(), match = matches[account.id],
+                matchedHubId = links[account.id])
         })
         link.copy(source = link.source.redacted(), snapshot = visible)
     })

@@ -22,7 +22,7 @@ import io.github.tokenmonitor.mobile.model.*
 @Composable
 private fun meterTint(read: Reading, item: Window, now: Long): Color = when {
     item.elapsed(now) || read.cached -> colors.outline
-    (item.percentLeft ?: 100.0) <= 20 -> colors.error
+    read.low(item) -> colors.error
     else -> brandColor(read.account.provider)
 }
 
@@ -51,7 +51,7 @@ internal fun BriefQuota(read: Reading, item: Window?, now: Long) {
                     else -> "—"
                 }
                 Text(value, fontFamily = digits, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1,
-                    color = if (item != null && (item.percentLeft ?: 100.0) <= 20) colors.error else colors.onSurface)
+                    color = if (item != null && read.low(item)) colors.error else colors.onSurface)
             }
             val ratio = item?.meterValue
             if (ratio != null && item.meter && !item.elapsed(now)) {
@@ -79,10 +79,33 @@ internal fun BriefQuota(read: Reading, item: Window?, now: Long) {
 
 @Composable
 internal fun Quotas(data: Saved, now: Long, demo: Boolean, pin: (Pin?) -> Unit,
-                    add: () -> Unit, settings: () -> Unit, widgets: () -> Unit) {
+                    add: () -> Unit, settings: () -> Unit, widgets: () -> Unit, update: ChangeOptions? = null) {
     var filter by rememberSaveable { mutableIntStateOf(0) }
+    var panelOpen by rememberSaveable { mutableStateOf(false) }
+    var sorting by remember { mutableStateOf(false) }
+    var local by remember(data.options) { mutableStateOf(data.options) }
+    val options = if (update == null) local else data.options
+    fun change(transform: (MonitorOptions) -> MonitorOptions) {
+        if (update == null) local = transform(local) else update(transform)
+    }
     val readings = data.readings
     val entries = readings.filter { when (filter) { 1 -> it.fromHub; 2 -> !it.fromHub; else -> true } }
+    val groups = data.accountGroups(now, entries, filter == 0 && options.mergeAccounts, options.order)
+    if (sorting) DetailSheet("额度显示", { sorting = false }) {
+        CardBody {
+            Caption("排序方式")
+            Choices(QuotaOrder.entries.map { it.label }, options.order.ordinal) { index ->
+                change { it.copy(order = QuotaOrder.entries[index]) }
+            }
+            Toggle("合并同一账户", options.mergeAccounts, "仅在全部来源中合并。相同密钥或共享额度池仍分开显示。") { value ->
+                change { it.copy(mergeAccounts = value) }
+            }
+            Toggle("桌面优先显示紧张额度", options.attentionWidget, "只影响自动选择，不会替换已固定窗口。") { value ->
+                change { it.copy(attentionWidget = value) }
+            }
+        }
+        Caption("预测使用最近 6 小时内、至少 10 分钟的 3 个有效样本。出现重置、充值或断档时会重新采样。")
+    }
     LazyVerticalGrid(columns = GridCells.Adaptive(320.dp), modifier = Modifier.fillMaxSize(),
         horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -98,21 +121,31 @@ internal fun Quotas(data: Saved, now: Long, demo: Boolean, pin: (Pin?) -> Unit,
             }
         } else {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Row(Modifier.fillMaxWidth().clip(panel).clickable(onClick = widgets).padding(vertical = 4.dp),
+                Row(Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically) {
-                    val unit = if (filter == 0 && entries.any { it.account.match != null }) "项额度" else "个账户"
-                    Text("共 ${entries.size} $unit", fontSize = 13.sp, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
-                    Glyph(R.drawable.ic_grid, size = 15.dp, tint = colors.primary)
-                    Text(" 桌面小组件", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.primary)
-                    Glyph(R.drawable.ic_arrow, size = 14.dp, tint = colors.primary)
+                    TextButton(onClick = { panelOpen = !panelOpen }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                        Text(if (panelOpen) "返回详情" else "可用性 · ${groups.size}", fontSize = 13.sp)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { sorting = true }, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                        Glyph(R.drawable.ic_tune, size = 15.dp, tint = colors.primary)
+                        Text(if (options.order == QuotaOrder.DEFAULT) " 排序" else " ${options.order.label}", fontSize = 13.sp)
+                    }
+                    TextButton(onClick = widgets, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                        Text("桌面小组件", fontSize = 13.sp)
+                    }
                 }
             }
         }
         if (entries.any { !it.account.identified }) item(span = { GridItemSpan(maxLineSpan) }) {
             Notice("缺少稳定标识的账户仅显示当前额度，无法与手机直查比对、固定或保留每日记录。")
         }
-        items(entries) { entry ->
-            AccountCard(entry, now, data.pin, if (demo) null else pin)
+        if (panelOpen && groups.isNotEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                AvailabilityPanel(groups, now)
+            }
+        } else items(groups) { group ->
+            AccountCard(group, now, data.pin, if (demo) null else pin)
         }
         if (entries.isNotEmpty() && !demo) {
             item(span = { GridItemSpan(maxLineSpan) }) { Secondary("添加直查账户", icon = R.drawable.ic_plus, onClick = add) }
@@ -121,7 +154,9 @@ internal fun Quotas(data: Saved, now: Long, demo: Boolean, pin: (Pin?) -> Unit,
 }
 
 @Composable
-private fun AccountCard(read: Reading, now: Long, selected: Pin?, onPin: ((Pin?) -> Unit)?) {
+private fun AccountCard(group: AccountGroup, now: Long, selected: Pin?, onPin: ((Pin?) -> Unit)?) {
+    var source by remember(group.readings.map { it.account.id }) { mutableStateOf<String?>(null) }
+    val read = group.readings.find { it.account.id == source } ?: group.primary
     val account = read.account
     CardBody {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -136,7 +171,14 @@ private fun AccountCard(read: Reading, now: Long, selected: Pin?, onPin: ((Pin?)
             }
             Pill(if (read.fromHub) "Hub 同步" else "手机直查")
         }
-        account.match?.let { match ->
+        if (group.merged) {
+            val labels = group.readings.map { row -> (if (row.fromHub) "同步" else "直查") +
+                row.account.label.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty() }
+            Choices(listOf("自动") + labels, 1 + group.readings.indexOfFirst { it.account.id == source }) { i ->
+                source = group.readings.getOrNull(i - 1)?.account?.id
+            }
+            Caption("同一账户 · 自动选取最新有效来源。切换来源可查看各自历史和固定项。")
+        } else account.match?.let { match ->
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (match.kind == MatchKind.UNKNOWN) {
                     Caption("无法确认与 Hub 是否为同一账户")
@@ -159,9 +201,15 @@ private fun AccountCard(read: Reading, now: Long, selected: Pin?, onPin: ((Pin?)
             Spacer(Modifier.height(12.dp))
             Notice(problem + if (account.hasReading && read.cached) "，以下为上次记录" else "", warn = true)
         }
-        for (window in account.windows) {
-            val target = Pin(account.id, window.name)
-            QuotaRow(read, window, now, target == selected, if (onPin == null || !account.canPin(window)) null else {
+        val windows = if (source == null) group.choices else account.windows.map { Choice(read, it) }
+        var owner = read
+        for ((reading, window) in windows) {
+            if (reading !== owner) {
+                owner = reading
+                Caption(if (reading.fromHub) "Hub 补充窗口" else "直查补充窗口", Modifier.padding(top = 12.dp))
+            }
+            val target = Pin(reading.account.id, window.name)
+            QuotaRow(reading, window, now, target == selected, if (onPin == null || !reading.account.canPin(window)) null else {
                 { onPin(if (target == selected) null else target) }
             })
         }
@@ -210,7 +258,7 @@ private fun QuotaRow(read: Reading, item: Window, now: Long, pinned: Boolean, on
         if (title.isNotBlank() && !expired)
             Text("$title ", fontSize = 12.sp, color = colors.onSurfaceVariant)
         Text(if (expired) "—" else item.headline(), fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = digits,
-            color = if (!expired && (item.percentLeft ?: 100.0) <= 20) colors.error else colors.onSurface)
+            color = if (!expired && read.low(item)) colors.error else colors.onSurface)
         if (onPin != null) {
             Box(Modifier.padding(start = 7.dp).size(32.dp)
                 .background(if (pinned) colors.primaryContainer else colors.surface, CircleShape)
@@ -241,4 +289,46 @@ private fun QuotaRow(read: Reading, item: Window, now: Long, pinned: Boolean, on
     }
     if (detail.isNotEmpty()) Text(detail.joinToString(" · "), fontSize = 12.sp, lineHeight = 18.sp,
         color = if (expired) colors.error else colors.onSurfaceVariant, modifier = Modifier.padding(top = 7.dp))
+    read.forecast(item, now)?.let { forecast ->
+        val gap = forecast.shortfall
+        val text = when {
+            gap == null -> "预计约 ${durationText(forecast.runsOut - now)} 后耗尽"
+            gap > 0 -> "预计 ${forecast.runsOut.clock(now)} 耗尽，比重置早 ${durationText(gap)}"
+            else -> "按此速度可用至重置"
+        }
+        Caption("近 ${durationText(forecast.span)} · ${forecast.speed}\n$text", Modifier.padding(top = 6.dp),
+            if (gap != null && gap > 0) colors.error else colors.primary)
+    }
+}
+
+@Composable
+private fun AvailabilityPanel(groups: List<AccountGroup>, now: Long) {
+    val best = groups.filter { it.status == Availability.GOOD && it.limit?.percentLeft != null }
+        .groupBy { it.primary.account.provider }.mapValues { (_, rows) -> rows.maxBy { it.limit!!.percentLeft!! } }
+    CardBody {
+        Text("账户可用性", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        Caption("按各窗口中最低的剩余比例判断。同服务有多组可用额度时，优先推荐余量较高的账户。")
+        groups.forEach { group ->
+            val read = group.primary
+            val account = read.account
+            val recommended = best[account.provider] === group && groups.count { it.primary.account.provider == account.provider } > 1
+            HorizontalDivider(Modifier.padding(vertical = 12.dp), color = colors.outlineVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Logo(account.provider, 32.dp)
+                Column(Modifier.weight(1f).padding(horizontal = 9.dp)) {
+                    Text(listOf(account.title, account.label).filter { it.isNotBlank() }.joinToString(" · "),
+                        fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Caption(if (group.merged) "已合并" else if (read.fromHub) "Hub 同步" else "手机直查")
+                }
+                if (group.status == Availability.GOOD) Pill(if (recommended) "推荐使用" else "可用")
+                else Pill(group.status.label, colors.onErrorContainer, colors.errorContainer)
+            }
+            val windows = group.choices.map { it.window }.filter { it.metric != Metric.SPEND }
+            if (windows.isNotEmpty()) Caption(windows.joinToString("    ") {
+                "${it.name}  " + if (it.elapsed(now)) "待刷新" else it.headline(true)
+            }, Modifier.padding(top = 7.dp), colors.onSurface)
+            if (read.cached) Caption("上次记录 · ${read.observationTime.clock(now)}", tint = colors.error)
+            else group.limit?.takeIf { it.resetsAt != null }?.let { Caption("${it.name} · ${it.resetDescription(now)}") }
+        }
+    }
 }

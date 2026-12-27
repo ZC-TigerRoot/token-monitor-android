@@ -1,6 +1,7 @@
 package io.github.tokenmonitor.mobile
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Surface
@@ -134,6 +135,37 @@ class AppearanceScreenTest {
         compose.onNodeWithText("Claude 橙").assertIsSelected()
         compose.onNodeWithText("二次元模式").assertIsOn()
         screen("tablet")
+    }
+
+    @Test fun portraitsAreDistinctAndCodexUsesTheGptImage() {
+        val resources = compose.activity.resources
+        // Check the selected artwork and framing, including any transparency in the source.
+        val centers = mapOf(
+            ModelAvatar.GPT to Triple(R.drawable.avatar_gpt, 146, 68),
+            ModelAvatar.CLAUDE to Triple(R.drawable.avatar_claude, 151, 64),
+            ModelAvatar.DEEPSEEK to Triple(R.drawable.avatar_deepseek, 149, 89),
+            ModelAvatar.GROK to Triple(R.drawable.avatar_grok, 170, 112),
+            ModelAvatar.GEMINI to Triple(R.drawable.avatar_gemini, 149, 81),
+            ModelAvatar.QWEN to Triple(R.drawable.avatar_qwen, 151, 76),
+            ModelAvatar.KIMI to Triple(R.drawable.avatar_kimi, 154, 81),
+            ModelAvatar.GLM to Triple(R.drawable.avatar_glm, 156, 80),
+            ModelAvatar.MINIMAX to Triple(R.drawable.avatar_minimax, 132, 75),
+            ModelAvatar.MIMO to Triple(R.drawable.avatar_mimo, 176, 102),
+            ModelAvatar.DOUBAO to Triple(R.drawable.avatar_doubao, 148, 85),
+            ModelAvatar.STEPFUN to Triple(R.drawable.avatar_stepfun, 170, 72),
+        )
+        for (model in ModelAvatar.entries) {
+            val (resource, x, y) = centers.getValue(model)
+            val original = BitmapFactory.decodeResource(resources, resource)
+            val image = model.portrait(resources)
+            assertEquals(image.width, image.height)
+            assertEquals(0, image.getPixel(0, 0) ushr 24)
+            assertEquals(model.name, original.getPixel(x, y), image.getPixel(image.width / 2, image.height / 2))
+        }
+        val gpt = ModelAvatar.GPT.portrait(resources)
+        for (id in listOf("Codex", "ChatGPT", "openai/gpt-5.4-codex")) {
+            assertSame(gpt, ModelAvatar.find(id)?.portrait(resources))
+        }
     }
 
     @Test @Config(qualifiers = "zh-rCN-w440dp-h360dp-land-xhdpi")

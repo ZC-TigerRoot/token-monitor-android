@@ -158,8 +158,8 @@ class ScreenTest {
         compose.onNodeWithText("组织 ID（Organization）").performScrollTo().performTextInput("org-x")
         compose.onNodeWithText("项目 ID（Project）").performScrollTo().performTextInput("project-y")
         tap("验证并保存")
-        compose.waitUntil(8000) { repository.ui.value.saved.connections.size == 1 }
-        compose.waitForIdle()
+        // The repository emits on the IO dispatcher before the editor returns to the quota tab.
+        compose.waitUntil(8000) { compose.onAllNodesWithText("62%").fetchSemanticsNodes().size == 1 }
         val account = repository.ui.value.saved.connections.single().source
         assertEquals(Service.GLM_TEAM, account.service)
         assertEquals("org-x", account.accountId)

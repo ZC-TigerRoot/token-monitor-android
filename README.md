@@ -2,13 +2,13 @@
 
 [Token Monitor](https://github.com/Javis603/token-monitor) 的独立安卓客户端，支持 Android 8.0（API 26）及以上。使用 Kotlin、Jetpack Compose、WorkManager 和 Android AppWidget 编写。手机可连接原有 Hub、直接查询服务商额度，也可同时启用两种数据源。无需修改电脑端或部署额外中转服务。
 
-**[下载通用版 APK · 1.3.0](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v1.3.0/TokenMonitor-1.3.0.apk)**　·　[小米实验版 APK · 1.3.0](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v1.3.0/TokenMonitor-1.3.0-xiaomi-experimental.apk)　·　[版本说明和全部附件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/tag/v1.3.0)　·　[SHA-256 校验文件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v1.3.0/SHA256SUMS.txt)
+**[下载通用版 APK · 2.0.0](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.0.0/TokenMonitor-2.0.0.apk)**　·　[小米实验版 APK · 2.0.0](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.0.0/TokenMonitor-2.0.0-xiaomi-experimental.apk)　·　[版本说明和全部附件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/tag/v2.0.0)　·　[SHA-256 校验文件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.0.0/SHA256SUMS.txt)
 
-**已安装 1.1.x 或 1.2.0 正式版的用户可直接覆盖升级，无需卸载。** 1.3.0 新增四套主题色、12 个二次元模型头像和每日额度图表。使用私有 Hub 和手机直查时，额度页还能标出两边匹配的账户。
+**已安装 1.1.x、1.2.0 或 1.3.0 正式版的用户可直接覆盖升级，无需卸载。** 2.0.0 新增额度预警、预算、电脑任务通知、账户合并、隐私模式和可分享月报。升级后到 **设置 → 提醒与预算** 选择需要的通知，默认关闭。
 
 两款安装包选装其一。大多数用户可选通用版，包括小米、Redmi 和 POCO 用户。若已使用小米专属卡片，请继续安装小米实验版。两款均可在 **设置 → 桌面小组件** 添加安卓原生 2×2 和 4×2 卡片。尚未在澎湃 OS 真机验证。
 
-1.0.0 的包名和签名与 1.3.0 不同。可保留旧版，在「Token Monitor Android」中重新连接账户和 Hub 并添加小组件。旧版数据不会自动迁移。
+1.0.0 和调试版与 2.0.0 正式版使用不同的包名。可保留旧版，在「Token Monitor Android」中重新连接账户和 Hub 并添加小组件。不同包名之间的数据不会自动迁移。
 
 **[安装、连接与澎湃 OS 桌面使用说明](USER_GUIDE.md)**　·　[接口与数据口径](docs/INTERFACES.md)　·　[构建与验证](docs/BUILD.md)
 
@@ -22,9 +22,28 @@
 
 ## 功能
 
+当前源码的二次元模式使用[12 款社区头像](docs/images/appearance-portraits.png)。GPT、ChatGPT 和 Codex 共用白龙娘。角色署名和非商业使用条件见[第三方说明](licenses/NOTICE.txt)。
+
+### 2.0.0 监控、预算和报告
+
+- **设置 → 提醒与预算**　按剩余比例或余额预警，确认恢复后再通知。可提前提醒订阅续费、套餐结束、积分和重置券到期。Hub 美元估算与各账户上报的实际消费可分设日预算和月预算。
+- **电脑任务**　私有 Hub 支持运行、等待输入、上下文阈值和本轮结束提醒。手动开启 30 分钟、1 小时或 3 小时的后台监控后，可在通知栏停止。通知不含项目名和会话标题。
+- **额度 → 可用性 / 排序**　对照多账户的短时与周额度，按剩余、重置时间或异常排序。合并已确认的同一账户时仍可切换来源。桌面可自动展示更紧张的额度，手动固定优先。
+- **额度预测**　按近 6 小时内的有效样本估算消耗速度和耗尽时间，提示能否撑到重置。只在有足够可比数据时显示。
+- **设置 → 首页与账户**　隐藏和排列首页卡片，选择默认统计周期。概览右上方的盾牌可切换隐私模式。
+- **趋势与月报**　完整日期可对比前一周期，按月查看同期变化。设置中的「导出与月报」可保存 CSV、JSON 和 PNG，选择展示费用、工具或模型排行并预览分享图。
+
+首次使用请阅读[提醒设置、数据范围及限制](USER_GUIDE.md#8-监控预算和报告)。通知和额外的后台监控都默认关闭。
+
+| 提醒与预算 | 额度预测 | 多账户可用性 |
+| --- | --- | --- |
+| ![分档预警和续费设置](docs/images/alerts.png) | ![额度下降速度和重置判断](docs/images/quota-forecast.png) | ![各账户的窗口、余量与状态](docs/images/quota-availability.png) |
+
+另可查看[同一账户的补充窗口](docs/images/quota-combined.png)、[平板导出界面](docs/images/report-settings.png)和[可分享的月报示例](docs/images/monthly-share.png)。均使用合成数据。
+
 ### 1.3.0 新功能
 
-- **主题色和模型头像**　在欢迎页点右上角的调色盘，或打开 **设置 → 外观**，可选 GPT 绿、Claude 橙、DeepSeek 蓝和 Grok 黄。明暗跟随系统。二次元模式可以独立开关，[12 个原创头像](docs/images/appearance-portraits.png)随应用提供。
+- **主题色和模型头像**　在欢迎页点右上角的调色盘，或打开 **设置 → 外观**，可选 GPT 绿、Claude 橙、DeepSeek 蓝和 Grok 黄。明暗跟随系统。二次元模式可以独立开关，头像随应用提供。
 - **每日额度图表**　在概览点账户右侧的图表，或在额度页点「每日记录」，查看近 7 天或 14 天的余额、剩余比例或服务商提供的消费。左右滑动可对照同一天的多个额度窗口。
 - **跨来源账户识别**　私有 Hub 与手机直查可在本机比对账户、密钥或共享额度池。匹配后，两张卡片会标出对方的来源和名称，各自的历史、刷新和桌面固定项保持独立。
 - **桌面小组件**　卡片可显示主题色和角色头像。缓存状态由时间标注，各窗口根据自己的读数显示低额度提醒。Android 8–11 的桌面组件进度条沿用默认色。
@@ -101,4 +120,6 @@
 
 CodingPass 查询与图标适配自 ZC-TigerRoot 的 CodingPass 0.1.0 插件。设备码流程参考 [Codex 登录实现](https://github.com/openai/codex/blob/main/codex-rs/login/src/device_code_auth.rs)，服务端可用性取决于账号和工作区设置。
 
-项目保留 MIT 许可，详见 [LICENSE](LICENSE)、[上游版权声明](licenses/TokenMonitor-MIT.txt)、[CodingPass 许可](licenses/CodingPass-MIT.txt)、[Manrope 字体许可](licenses/Manrope-OFL.txt) 和 [第三方说明](licenses/NOTICE.txt)。
+二次元头像来自 [ZipZipPipe 的第一组立绘](https://www.bilibili.com/opus/1233069202138464289)和[第二组立绘](https://www.bilibili.com/opus/1236803362705375305)，以及甶丶的 [MiMo](https://github.com/lmy414/ai-girl-stickers/issues/35) 和[阶跃星辰](https://github.com/lmy414/ai-girl-stickers/issues/19)。DeepSeek 鲸鱼娘原型由上善无形创作，ZipZipPipe 设计女仆版，遵循 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans)。这些插画及截图中的对应部分不适用代码的 MIT 许可。
+
+项目代码保留 MIT 许可，详见 [LICENSE](LICENSE)、[上游版权声明](licenses/TokenMonitor-MIT.txt)、[CodingPass 许可](licenses/CodingPass-MIT.txt)、[Manrope 字体许可](licenses/Manrope-OFL.txt) 和 [第三方说明](licenses/NOTICE.txt)。

@@ -8,6 +8,37 @@ https://github.com/Javis603/token-monitor-plugins/tree/main/plugins/codingpass
 All product names, trademarks and logos belong to their respective owners.
 No provider, Xiaomi or the upstream project endorses this app.
 
+二次元模式 · 角色图源与使用说明
+
+这些非官方同人插画由原作者使用 AI 辅助创作。应用将原图的局部显示为圆角头像，未重绘角色。插画及截图内对应的图像部分不适用项目代码的 MIT 许可，不代表相关厂商或作者为本应用背书。
+
+ZipZipPipe
+第一组按原帖顺序为 DeepSeek、Kimi、GLM、千问、Gemini、Claude、GPT 和 Grok（第 1–8 张）。Codex 和 ChatGPT 共用第 7 张 GPT 白龙娘。
+https://www.bilibili.com/opus/1233069202138464289
+第二组使用 Seed（豆包底模，第 1 张）和 MiniMax（第 5 张）。
+https://www.bilibili.com/opus/1236803362705375305
+《AI娘化》作者要求署名、非商业使用。图片分享与再创作说明见
+https://www.pixiv.net/artworks/148186519
+https://www.bilibili.com/video/BV1bARXBYEZz/
+
+DeepSeek 鲸鱼娘
+「溟月」原型由上善无形创作，女仆版由 ZipZipPipe 二次设计。该图及其头像取景遵循 CC BY-NC-SA 4.0，须署名、非商业使用、相同方式共享。
+https://space.bilibili.com/4456176
+https://www.bilibili.com/video/BV1tE9XBbErS/
+https://www.bilibili.com/opus/1247156596114456581
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+甶丶
+MiMo 和阶跃星辰（提灯版）按作者声明使用 CC BY-NC，须署名、非商业使用。作者未注明协议版本。
+MiMo
+https://www.bilibili.com/opus/1242097128919007239
+https://github.com/lmy414/ai-girl-stickers/issues/35
+阶跃星辰
+https://www.bilibili.com/opus/1250303372583501829
+https://github.com/lmy414/ai-girl-stickers/issues/19
+
+本应用按非商业用途使用以上插画。其他用途请核对各作者的原始声明。
+
 Manrope is distributed under the SIL Open Font License 1.1. See Manrope-OFL.txt.
 https://github.com/sharanda/manrope
 

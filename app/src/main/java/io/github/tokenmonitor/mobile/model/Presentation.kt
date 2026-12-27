@@ -129,6 +129,7 @@ fun Saved.selected(now: Long): Choice? {
     val all = choices()
     // Never substitute another account for a manually selected one.
     if (pin != null) return all.firstOrNull { it.pin == pin && it.entry.account.canPin(it.window) }
+    if (options.attentionWidget) attentionChoice(now)?.let { return it }
     return all.minByOrNull {
         (if (it.entry.cached || it.window.elapsed(now)) 4 else 0) +
             (if (it.window.metric == Metric.SPEND) 2 else 0) +

@@ -41,7 +41,7 @@ internal fun HubDetails(
         }
         return
     }
-    val public = server.source.publicStats
+    val public = server.source.publicStats || data.options.privacy
     val current = if (public) DetailTab.USAGE else tab
     val day = initial.takeUnless { public || it in periodKeys }.orEmpty()
     var period by rememberSaveable(initial) { mutableStateOf(if (public && initial !in periodKeys) "today" else initial) }
@@ -50,7 +50,8 @@ internal fun HubDetails(
     val id = server.source.id
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 5.dp)) {
-            if (public) Notice("公开模式显示汇总用量。会话、项目、设备和订阅需要私有连接。")
+            if (data.options.privacy) Notice("隐私模式仅显示用量汇总。退出隐私模式后可查看私人明细。")
+            else if (public) Notice("公开模式显示汇总用量。会话、项目、设备和订阅需要私有连接。")
             else Segments(DetailTab.entries.map { it.title }, current.ordinal, Modifier.fillMaxWidth()) {
                 val next = DetailTab.entries[it]
                 if (next == DetailTab.SESSIONS && period == "allTime") period = "today"

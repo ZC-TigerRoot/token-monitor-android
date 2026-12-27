@@ -196,6 +196,7 @@ data class Account(
     internal val profileKey: String? = null,
     internal val keyAliases: List<String> = emptyList(),
     @Transient val match: AccountMatch? = null,
+    @Transient val matchedHubId: String? = null,
 ) {
     val hasReading get() = windows.isNotEmpty() || spend?.meaningful == true || info?.hasReading == true
     val available get() = status == "ok" || status == "rateLimited"
@@ -224,6 +225,7 @@ data class Connection(
     val snapshot: Snapshot? = null,
     val error: String = "",
     val records: Map<String, List<QuotaRecord>> = emptyMap(),
+    val samples: Map<String, List<WindowSeries>> = emptyMap(),
 )
 
 @Serializable
@@ -239,13 +241,23 @@ data class Saved(
     val directSeconds: Int = 300,
     val widgetContext: Boolean = false,
     val appearance: Appearance = Appearance(),
+    val options: MonitorOptions = MonitorOptions(),
+    val alerts: AlertMemory = AlertMemory(),
 ) {
     fun forWidget(id: Int) = widgetPins[id]?.let { copy(pin = it) } ?: this
 }
 
-data class Reading(val account: Account, val connection: Connection) {
+data class Reading(val account: Account, val connection: Connection,
+                   val warnAt: Int = 20, val wallet: WalletRule? = null) {
     val fromHub get() = connection.source.service.isHub
     val cached get() = connection.error.isNotEmpty() || account.stale || !account.available
+    fun low(window: Window): Boolean {
+        if (window.unlimited || window.metric == Metric.SPEND) return false
+        window.percentLeft?.let { return it <= warnAt }
+        val left = window.remaining ?: return false
+        val floor = wallet?.balances?.find { it.name == window.name && it.currency == window.currency }
+        return left <= (floor?.amount ?: 0.0)
+    }
 }
 
 val Saved.server get() = connections.firstOrNull { it.source.service.isHub }
@@ -253,7 +265,7 @@ val Saved.hub get() = server?.snapshot?.hub
 val Saved.readings get() = connections.flatMap { link ->
     val accounts = link.snapshot?.accounts.orEmpty()
     val prefs = link.snapshot?.hub?.preferences
-    (prefs?.present(accounts) ?: accounts).map { Reading(it, link) }
+    (prefs?.present(accounts) ?: accounts).map { Reading(it, link, options.alerts.warnAt, options.alerts.wallets[it.id]) }
 }
 
 fun Long.localDate(zone: ZoneId = ZoneId.systemDefault()): LocalDate =

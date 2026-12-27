@@ -16,15 +16,18 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.tokenmonitor.mobile.data.*
 import io.github.tokenmonitor.mobile.model.*
 import io.github.tokenmonitor.mobile.network.Gateway
+import io.github.tokenmonitor.mobile.ui.shareImage
 import io.github.tokenmonitor.mobile.widget.WidgetData
 import io.github.tokenmonitor.mobile.widget.WidgetSlot
 import io.github.tokenmonitor.mobile.widget.Widgets
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.mockwebserver.SocketPolicy
 import org.junit.Assert.*
 import org.junit.Test
@@ -32,6 +35,8 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.net.InetAddress
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class InDeviceTest {
@@ -43,6 +48,93 @@ class InDeviceTest {
         override fun read() = file.read() ?: Saved()
         override fun write(value: Saved) = file.write(value)
         override fun clear() = file.delete()
+    }
+
+    @Test fun reportIsSharedAsPngThroughAReadOnlyContentGrant() {
+        val now = System.currentTimeMillis()
+        val today = now.localDate()
+        val report = Examples.data(now).monthlyReport(java.time.YearMonth.from(today), today, true)!!
+        val intent = context.shareImage(report, ThemeColor.CLAUDE)
+        assertEquals(Intent.ACTION_SEND, intent.action)
+        assertEquals("image/png", intent.type)
+        assertTrue(intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+        assertEquals(0, intent.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        val uri = requireNotNull(intent.clipData).getItemAt(0).uri
+        try {
+            assertEquals("content", uri.scheme)
+            assertEquals(context.packageName + ".reports", uri.authority)
+            val shared = context.contentResolver.openInputStream(uri).use { android.graphics.BitmapFactory.decodeStream(it) }
+            assertEquals(1080, shared.width)
+            shared.recycle()
+        } finally {
+            context.contentResolver.delete(uri, null, null)
+        }
+    }
+
+    @Test fun backgroundWatchReceivesAnInputRequestAndStopsFromTheNotification() = runBlocking<Unit> {
+        val app = context.applicationContext as MonitorApplication
+        val repo = app.repository
+        repo.load()
+        val original = repo.ui.value.saved
+        org.junit.Assume.assumeTrue(original.connections.isEmpty() && !repo.ui.value.locked && Alerts.available(context))
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        val gate = CountDownLatch(1)
+        MockWebServer().use { api ->
+            api.start(InetAddress.getByName("127.0.0.1"), 0)
+            val source = Source(Service.HUB, url = "http://127.0.0.1:${api.port}", secret = "watch-fixture",
+                allowPrivateHttp = true)
+            api.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    if (request.path == "/api/stats/stream") {
+                        gate.await(10, TimeUnit.SECONDS)
+                        val now = System.currentTimeMillis()
+                        val frame = """{"type":"stats","stats":{"periods":{"today":{"totalTokens":303,"sessions":{
+                            "watch":{"client":"codex","title":"secret-test-title","lastUsedAt":$now,"turnEnded":false,
+                            "waitingForInput":true}}}}}}""".replace("\n", "")
+                        return MockResponse().setHeader("Content-Type", "text/event-stream")
+                            .setBody("event: snapshot\ndata: $frame\n\n")
+                    }
+                    return if (request.path == "/api/stats")
+                        MockResponse().setBody("""{"periods":{"today":{"totalTokens":7}}}""")
+                    else MockResponse().setResponseCode(404)
+                }
+            }
+            try {
+                repo.schedule(0)
+                repo.foregroundInterval(true, HUB_PUSH)
+                repo.updateOptions { it.copy(alerts = AlertSettings(enabled = true)) }
+                repo.connect(source)
+                val activity = instrumentation.startActivitySync(
+                    Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                try {
+                    instrumentation.runOnMainSync { TaskWatchService.start(activity, 30) }
+                    withTimeout(8000) { TaskWatchService.until.first { it > 0L } }
+                } finally {
+                    instrumentation.runOnMainSync { activity.finish() }
+                }
+                withTimeout(8000) { while (!activity.isDestroyed) delay(50) }
+                gate.countDown()
+                withTimeout(12000) { repo.ui.first { it.saved.visibleTasks(System.currentTimeMillis()).any { task ->
+                    task.status == TaskStatus.WAITING
+                } } }
+                withTimeout(8000) {
+                    while (manager.activeNotifications.none { it.notification.channelId == "monitor.task" }) delay(80)
+                }
+                val notifications = manager.activeNotifications
+                val alert = notifications.first { it.notification.channelId == "monitor.task" }.notification
+                assertTrue(alert.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.contains("等待输入") == true)
+                assertFalse(alert.extras.toString().contains("secret-test-title"))
+                notifications.first { it.id == Alerts.SERVICE_ID }.notification.actions.single().actionIntent.send()
+                withTimeout(8000) { TaskWatchService.until.first { it == 0L } }
+            } finally {
+                gate.countDown()
+                TaskWatchService.stop(context)
+                repo.remove(source.id)
+                repo.updateOptions { original.options }
+                repo.foregroundInterval(true, original.hubSeconds)
+                repo.schedule(original.intervalMinutes)
+            }
+        }
     }
 
     @Test fun realKeyStorePrivateHttpReloadAndOfflineRecovery() {

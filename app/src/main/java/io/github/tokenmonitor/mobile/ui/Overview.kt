@@ -112,67 +112,95 @@ internal fun Welcome(connect: () -> Unit, direct: () -> Unit, sample: () -> Unit
 @Composable
 internal fun Overview(data: Saved, now: Long, demo: Boolean, connect: () -> Unit, add: () -> Unit,
                       page: (Page) -> Unit, details: (DetailTab, String) -> Unit) {
-    var period by rememberSaveable { mutableIntStateOf(0) }
+    var period by rememberSaveable(data.options.initialPeriod) { mutableIntStateOf(data.options.initialPeriod) }
     val hub = data.hub
     val server = data.server
     val readings = data.readings
-    AdaptivePanels(first = {
-        if (server != null && server.error.isNotBlank())
-            Notice("Hub 未更新，以下为缓存。${server.error}", warn = true)
-        if (hub != null) {
-            val usage = listOf(hub.today, hub.month, hub.allTime)[period]
-            if (hub.date != now.localDate().toString()) Notice("Hub 统计日期为 ${hub.date}，请检查时区或刷新数据", warn = true)
-            if (hub.mixedDates) Notice("设备的统计日期不同，汇总用量按手机日期展示。")
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                Hero(hub, period, usage, maxWidth >= 440.dp, { period = it }) { page(Page.HISTORY) }
-            }
-            if (server?.source?.publicStats == false) TaskPanel(data, now) { details(DetailTab.SESSIONS, "today") }
-        } else {
-            val selection = data.selected(now)
-            if (selection != null) DirectHero(selection, now) { page(Page.QUOTA) }
-            else Empty(R.drawable.ic_wallet, "暂无可用窗口", "查看账户信息或重新选择要显示的额度。", "查看额度") { page(Page.QUOTA) }
+    val budgets = data.budgets(now)
+    val visible = data.options.panels.filter {
+        when (it) {
+            Panel.TASKS -> hub != null && server?.source?.publicStats == false
+            Panel.BUDGET -> budgets.isNotEmpty()
+            Panel.BREAKDOWN -> hub != null || !demo
+            else -> true
         }
-    }, second = {
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("额度概览", fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            TextButton(onClick = { page(Page.QUOTA) }, contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp),
-                modifier = Modifier.heightIn(min = 34.dp)) {
-                Text("全部额度", fontSize = 13.sp)
-                Glyph(R.drawable.ic_arrow, size = 15.dp, tint = colors.primary)
+    }.ifEmpty { listOf(Panel.TOTAL) }
+    val split = (visible.size + 1) / 2
+    val card: @Composable (Panel) -> Unit = { slot ->
+        when (slot) {
+            Panel.TOTAL -> if (hub != null) {
+                val usage = listOf(hub.today, hub.month, hub.allTime)[period]
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    Hero(hub, period, usage, maxWidth >= 440.dp, { period = it }) { page(Page.HISTORY) }
+                }
+            } else {
+                val selection = data.selected(now)
+                if (selection != null) DirectHero(selection, now) { page(Page.QUOTA) }
+                else Empty(R.drawable.ic_wallet, "暂无可用窗口", "查看账户信息或重新选择要显示的额度。", "查看额度") { page(Page.QUOTA) }
             }
-        }
-        if (readings.isEmpty()) {
-            Empty(R.drawable.ic_wallet, "还没有额度数据", "可在电脑的 Token Monitor 开启额度检测并同步，也可以在这里添加直查账户。", "添加直查账户", add)
-        } else {
-            val chosen = data.selected(now)
-            val sorted = readings.sortedByDescending { it.account.id == chosen?.entry?.account?.id }
-            CardBody(Modifier.clickable { page(Page.QUOTA) }, padding = 0.dp) {
-                sorted.take(3).forEachIndexed { i, r ->
-                    if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = colors.outlineVariant)
-                    val focus = chosen?.takeIf { it.entry.account.id == r.account.id }?.window
-                    BriefQuota(r, focus ?: r.account.windows.firstOrNull(), now)
+            Panel.TASKS -> TaskPanel(data, now) { details(DetailTab.SESSIONS, "today") }
+            Panel.BUDGET -> BudgetCard(budgets, !server?.error.isNullOrEmpty())
+            Panel.QUOTAS -> {
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("额度概览", fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { page(Page.QUOTA) }, contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp),
+                        modifier = Modifier.heightIn(min = 34.dp)) {
+                        Text("全部额度", fontSize = 13.sp)
+                        Glyph(R.drawable.ic_arrow, size = 15.dp, tint = colors.primary)
+                    }
+                }
+                if (readings.isEmpty()) {
+                    Empty(R.drawable.ic_wallet, "还没有额度数据", "可在电脑的 Token Monitor 开启额度检测并同步，也可以在这里添加直查账户。", "添加直查账户", add)
+                } else {
+                    val chosen = data.selected(now).takeIf { data.pin != null || data.options.order == QuotaOrder.DEFAULT }
+                    val sorted = data.accountGroups(now).sortedByDescending { row ->
+                        row.readings.any { it.account.id == chosen?.entry?.account?.id }
+                    }
+                    CardBody(Modifier.clickable { page(Page.QUOTA) }, padding = 0.dp) {
+                        sorted.take(3).forEachIndexed { i, group ->
+                            if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = colors.outlineVariant)
+                            val fixed = chosen?.takeIf { data.pin != null && group.readings.any { r -> r.account.id == it.entry.account.id } }
+                            val focus = fixed ?: group.focus ?: group.choices.firstOrNull()
+                            BriefQuota(focus?.entry ?: group.primary, focus?.window, now)
+                        }
+                    }
+                }
+            }
+            Panel.BREAKDOWN -> {
+                if (hub != null) {
+                    val key = listOf("today", "month", "allTime")[period]
+                    val usage = listOf(hub.today, hub.month, hub.allTime)[period]
+                    val devices = hub.devices.mapNotNull { row -> row.periods[key]?.let { Pair(row, it) } }
+                    if (usage != null) {
+                        val shown = remember(usage, hub.preferences) { usage.models.modelNames(hub.preferences).apply(usage) }
+                        BreakdownPanel(shown, devices)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Secondary("用量拆分", Modifier.weight(1f)) { details(DetailTab.USAGE, key) }
+                            if (server?.source?.publicStats == false)
+                                Secondary("项目排行", Modifier.weight(1f)) { details(DetailTab.PROJECTS, key) }
+                        }
+                    }
+                    if (hub.devices.isNotEmpty() && hub.devices.all { it.stale })
+                        Notice("所有设备都已停止上报，当前显示 Hub 最后收到的记录", warn = true)
+                } else if (!demo) {
+                    Spacer(Modifier.height(4.dp))
+                    Empty(R.drawable.ic_cloud, "查看每日 Token 和费用", "连接电脑正在使用的 Hub，汇总不同设备的用量。直查账户会保留在手机上。", "连接同步服务器", connect)
                 }
             }
         }
-        if (hub != null) {
-            val key = listOf("today", "month", "allTime")[period]
-            val usage = listOf(hub.today, hub.month, hub.allTime)[period]
-            val devices = hub.devices.mapNotNull { row -> row.periods[key]?.let { Pair(row, it) } }
-            if (usage != null) {
-                val shown = remember(usage, hub.preferences) { usage.models.modelNames(hub.preferences).apply(usage) }
-                BreakdownPanel(shown, devices)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Secondary("用量拆分", Modifier.weight(1f)) { details(DetailTab.USAGE, key) }
-                    if (server?.source?.publicStats == false)
-                        Secondary("项目排行", Modifier.weight(1f)) { details(DetailTab.PROJECTS, key) }
-                }
-            }
-            if (hub.devices.isNotEmpty() && hub.devices.all { it.stale })
-                Notice("所有设备都已停止上报，当前显示 Hub 最后收到的记录", warn = true)
-        } else if (!demo) {
-            Spacer(Modifier.height(4.dp))
-            Empty(R.drawable.ic_cloud, "查看每日 Token 和费用", "连接电脑正在使用的 Hub，汇总不同设备的用量。直查账户会保留在手机上。", "连接同步服务器", connect)
-        }
+    }
+    val first: @Composable ColumnScope.() -> Unit = {
+        if (data.options.privacy) Notice("隐私模式已开启。点右上角盾牌恢复显示。")
+        if (server != null && server.error.isNotBlank()) Notice("Hub 未更新，以下为缓存。${server.error}", warn = true)
+        if (hub != null && hub.date != now.localDate().toString()) Notice("Hub 统计日期为 ${hub.date}，请检查时区或刷新数据", warn = true)
+        if (hub?.mixedDates == true) Notice("设备的统计日期不同，汇总用量按手机日期展示。")
+        visible.take(split).forEach { key(it) { card(it) } }
+    }
+    if (visible.size == 1) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp), content = first)
+    } else AdaptivePanels(first = first, second = {
+        visible.drop(split).forEach { key(it) { card(it) } }
     })
 }
 

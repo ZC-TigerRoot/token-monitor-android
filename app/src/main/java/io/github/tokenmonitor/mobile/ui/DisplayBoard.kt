@@ -248,7 +248,7 @@ private fun BoardQuotaLine(choice: Choice, now: Long, selected: Boolean = false,
             fontSize = 14.sp, lineHeight = 18.sp, color = if (selected) colors.primary else colors.onSurface)
         Spacer(Modifier.width(8.dp))
         Text(if (window.elapsed(now)) "—" else window.headline(true),
-            color = if (choice.entry.cached || (window.percentLeft ?: 100.0) <= 20) colors.error else colors.primary,
+            color = if (choice.entry.cached || choice.entry.low(window)) colors.error else colors.primary,
             fontWeight = FontWeight.Bold, fontFamily = digits, maxLines = 1)
     }
 }
@@ -265,7 +265,7 @@ private fun BoardSide(data: Saved, choice: Choice?, choices: List<Choice>, now: 
                 padding = if (dense) 13.dp else 22.dp) {
                 val item = choice.window
                 val expired = item.elapsed(now)
-                val tint = if (choice.entry.cached || expired || (item.percentLeft ?: 100.0) <= 20) colors.error else colors.primary
+                val tint = if (choice.entry.cached || expired || choice.entry.low(item)) colors.error else colors.primary
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

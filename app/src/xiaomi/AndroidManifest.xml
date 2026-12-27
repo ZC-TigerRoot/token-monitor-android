@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
-        <meta-data android:name="miuiWidgetVersion" android:value="5"/>
+        <meta-data android:name="miuiWidgetVersion" android:value="6"/>
         <!-- Exposure broadcasts only redraw private cached summaries. They cannot start network work. -->
         <receiver android:name=".widget.XiaomiQuotaWidget" android:exported="true"
             android:label="@string/xiaomi_widget_quota" android:process=":widgetProvider">

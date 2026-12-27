@@ -44,5 +44,5 @@ internal fun Connection.withRecordsFrom(previous: Connection?): Connection {
             records[account.id] = rows.sortedByDescending { it.observedAt }.distinctBy { it.date }
         }
     }
-    return copy(records = records)
+    return copy(records = records, samples = fresh.collectSamples(previous?.samples.orEmpty()))
 }

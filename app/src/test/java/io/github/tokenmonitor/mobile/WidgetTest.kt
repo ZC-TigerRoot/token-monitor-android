@@ -384,7 +384,8 @@ class WidgetTest {
             val card = hosted(render(cache.default), w, h)
             val avatar = card.findViewById<android.widget.ImageView>(R.id.widget_avatar)
             assertEquals(View.VISIBLE, avatar.visibility)
-            assertNotNull(avatar.drawable)
+            fun shown() = (avatar.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+            assertTrue(ModelAvatar.GPT.portrait(context.resources).sameAs(shown()))
             assertEquals(context.getColor(R.color.widget_deepseek), card.textColor(R.id.widget_value))
             assertEquals(context.getColor(R.color.widget_deepseek),
                 card.findViewById<ProgressBar>(R.id.widget_meter).progressTintList?.defaultColor)
@@ -392,9 +393,11 @@ class WidgetTest {
             assertEquals(0, label.layout.getEllipsisCount(0))
             card.capture("appearance-widget-$w")
             render(cache[7].copy(theme = ThemeColor.CLAUDE)).reapply(context, card)
+            assertTrue(ModelAvatar.CLAUDE.portrait(context.resources).sameAs(shown()))
             assertEquals(context.getColor(R.color.widget_alert_warm), card.textColor(R.id.widget_value))
             render(data).reapply(context, card)
             assertEquals(View.GONE, avatar.visibility)
+            assertNull(shown())
             assertEquals(context.getColor(R.color.widget_accent), card.textColor(R.id.widget_value))
             assertEquals(context.getColor(R.color.widget_fill),
                 card.findViewById<ProgressBar>(R.id.widget_meter).progressTintList?.defaultColor)
@@ -418,7 +421,7 @@ class WidgetTest {
         val pm = context.packageManager
         val xiaomi = BuildConfig.FLAVOR == "xiaomi"
         val app = pm.getApplicationInfo(context.packageName, PackageManager.GET_META_DATA)
-        assertEquals(if (xiaomi) 5 else 0, app.metaData?.getInt("miuiWidgetVersion") ?: 0)
+        assertEquals(if (xiaomi) 6 else 0, app.metaData?.getInt("miuiWidgetVersion") ?: 0)
         val refresh = pm.getReceiverInfo(ComponentName(context, RefreshReceiver::class.java), 0)
         assertFalse(refresh.exported)
         assertEquals(if (xiaomi) 4 else 2, Widgets.providers.size)

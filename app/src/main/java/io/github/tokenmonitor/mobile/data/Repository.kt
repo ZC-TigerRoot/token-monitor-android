@@ -19,20 +19,29 @@ internal data class State(
     val streaming: Boolean = false,
     val locked: Boolean = false,
     val warning: String = "",
+    val alertWarning: String = "",
+    val hubGeneration: Int = 0,
 )
 
 /** The app and WorkManager share a single owner. Never hold the storage lock during network I/O. */
 internal class Repository(
     private val storage: Storage,
     private val api: Fetcher,
-    private val publish: (Saved) -> Unit = {},
+    private val send: (List<Signal>) -> Unit,
+    private val publish: (Saved) -> Unit,
 ) {
+    constructor(storage: Storage, api: Fetcher, publish: (Saved) -> Unit = {}) : this(storage, api, {}, publish)
+
     private val state = MutableStateFlow(State())
     val ui = state.asStateFlow()
     private val lock = Mutex()
     private data class Attempt(val at: Long, val retryAfter: Long = 0)
     private val attempts = mutableMapOf<String, Attempt>()
     private var data = Saved()
+    private var hubGeneration = 0
+    private val taskTracker = TaskTracker()
+    private val streamLock = Mutex()
+    private var ledgerAttempt: Pair<String, Long>? = null
     private val permits = Semaphore(3)
 
     suspend fun load() = withContext(Dispatchers.IO) {
@@ -52,31 +61,52 @@ internal class Repository(
         load()
     }
 
-    private fun expose(publishWidgets: Boolean = true) {
+    private fun expose(publishWidgets: Boolean = true, projected: Saved? = null) {
         // UI and widget projections do not contain credentials.
-        val safe = data.forDisplay()
+        val safe = (projected ?: data.forDisplay()).copy(alerts = AlertMemory()).privateView()
         val warning = if (!publishWidgets) state.value.warning else try {
             publish(safe)
             ""
         } catch (_: Exception) {
             "本机已保存，桌面或后台刷新未更新，请稍后重试"
         }
-        state.update { it.copy(ready = true, saved = safe, warning = warning, locked = false) }
+        state.update { it.copy(ready = true, saved = safe, warning = warning, locked = false, hubGeneration = hubGeneration) }
     }
 
     private fun checkReady() {
         if (!state.value.ready || state.value.locked) throw Problem("本机存储尚未就绪")
     }
 
-    private fun commit(updated: Saved) {
+    private fun commit(updated: Saved, refreshed: String? = null, ledger: Ledger? = null) {
         checkReady()
+        val now = System.currentTimeMillis()
+        val projected = updated.forDisplay()
+        val result = if (refreshed != null && updated.options.alerts.enabled)
+            projected.evaluate(now, refreshed, ledger) else null
+        val next = if (result == null) updated else updated.copy(alerts = result.state)
         try {
-            storage.write(updated)
+            storage.write(next)
         } catch (_: Exception) {
             throw Problem("无法安全保存数据，请检查手机存储和锁屏设置")
         }
-        data = updated
-        expose()
+        val replaced = data.server?.source !== next.server?.source
+        if (replaced) hubGeneration++
+        if (replaced || !next.options.alerts.taskAlerts) taskTracker.clear()
+        if (data.server?.source !== next.server?.source || data.options.alerts.renewals != next.options.alerts.renewals) {
+            ledgerAttempt = null
+            state.update { it.copy(alertWarning = "") }
+        }
+        data = next
+        expose(projected = projected)
+        if (refreshed != null) dispatch(refreshed, result?.events.orEmpty(), now)
+    }
+
+    private fun dispatch(id: String, other: List<Signal>, now: Long) {
+        if (!data.options.alerts.enabled) return
+        val tasks = if (id == data.server?.source?.id) taskTracker.observe(data, now) else emptyList()
+        if (other.isEmpty() && tasks.isEmpty()) return
+        try { send(other + tasks) }
+        catch (_: Exception) { state.update { it.copy(alertWarning = "系统通知未能送达，请检查通知权限和类别设置。") } }
     }
 
     suspend fun signIn(
@@ -125,7 +155,7 @@ internal class Repository(
             val list = data.connections.toMutableList()
             if (index < 0) list.add(connection) else list[index] = connection
             val next = if (sameAccount) data else data.withoutPins(selected.id)
-            commit(next.copy(connections = list))
+            commit(next.copy(connections = list), selected.id)
             attempts[selected.id] = Attempt(snapshot.fetchedAt)
         }
     }
@@ -134,6 +164,13 @@ internal class Repository(
         pin = pin?.takeUnless { it.accountId.substringBefore('/') == id },
         widgetPins = widgetPins.filterValues { it.accountId.substringBefore('/') != id },
         widgetContext = widgetContext && server?.source?.id != id,
+        options = options.copy(alerts = options.alerts.copy(
+            wallets = options.alerts.wallets.filterKeys { it.substringBefore('/') != id })),
+        alerts = if (server?.source?.id == id) AlertMemory() else alerts.copy(
+            limits = alerts.limits.filterKeys { !it.startsWith("${id.length}:$id:") },
+            notices = alerts.notices.filterKeys { !it.startsWith("credit:${id.length}:$id:") &&
+                !it.startsWith("budget:${id.length}:$id:") },
+        ),
     )
 
     suspend fun remove(id: String): Unit = withContext(Dispatchers.IO) {
@@ -147,7 +184,11 @@ internal class Repository(
         lock.withLock {
             try { storage.clear() } catch (_: Exception) { throw Problem("未能清除本机存储，请稍后重试") }
             data = Saved()
+            hubGeneration++
             attempts.clear()
+            taskTracker.clear()
+            ledgerAttempt = null
+            state.update { it.copy(alertWarning = "") }
             expose()
         }
     }
@@ -180,6 +221,24 @@ internal class Repository(
         lock.withLock {
             val next = change(data.appearance)
             if (next != data.appearance) commit(data.copy(appearance = next))
+        }
+    }
+
+    suspend fun updateOptions(change: (MonitorOptions) -> MonitorOptions) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val next = change(data.options)
+            require(next.alerts.valid() && next.initialPeriod in 0..2 && next.panels.isNotEmpty() &&
+                next.panels == next.panels.distinct())
+            if (next != data.options) {
+                val memory = when {
+                    !next.alerts.enabled -> AlertMemory()
+                    next.alerts.levels != data.options.alerts.levels || next.alerts.low != data.options.alerts.low ->
+                        data.alerts.copy(limits = emptyMap())
+                    else -> data.alerts
+                }
+                commit(data.copy(options = next, alerts = memory))
+                if (!next.alerts.enabled) state.update { it.copy(alertWarning = "") }
+            }
         }
     }
 
@@ -254,10 +313,47 @@ internal class Repository(
                     }
                 }.awaitAll()
             }
+            if (initial.any { it.source.service.isHub }) checkRenewals()
         }
 
+    /** The subscription ledger never goes to storage. Its absence cannot fail a usage refresh. */
+    private suspend fun checkRenewals() {
+        val now = System.currentTimeMillis()
+        val (source, hub) = lock.withLock {
+            val rules = data.options.alerts
+            val server = data.server ?: return
+            val hub = data.hub ?: return
+            if (!rules.enabled || !rules.renewals || server.source.publicStats || server.error.isNotBlank()) return
+            val revision = hub.privateData?.subscriptionsUpdatedAt.orEmpty() + ":" + now.localDate()
+            val interval = if (state.value.alertWarning.isEmpty()) 6 * 3_600_000L else 15 * 60_000L
+            if (ledgerAttempt?.let { it.first == revision && now - it.second in 0 until interval } == true) return
+            ledgerAttempt = revision to now
+            server.source to hub
+        }
+        val ledger = try {
+            inspect(source.id) { subscriptions(hub.preferences) }
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) { lock.withLock { if (ledgerAttempt?.second == now) ledgerAttempt = null } }
+            throw e
+        } catch (_: Exception) {
+            lock.withLock {
+                if (data.server?.source === source && ledgerAttempt?.second == now)
+                    state.update { it.copy(alertWarning = "订阅日历未能更新，续费提醒可能延迟。") }
+            }
+            return
+        }
+        lock.withLock {
+            if (data.server?.source === source && ledgerAttempt?.second == now &&
+                data.options.alerts.enabled && data.options.alerts.renewals) {
+                state.update { it.copy(alertWarning = "") }
+                commit(data, source.id, ledger)
+            }
+        }
+    }
+
     /** Call under lock. A late response cannot revive a removed or edited source. */
-    private fun replace(expected: Connection, updated: Connection, fast: Boolean = false): Boolean {
+    private fun replace(expected: Connection, updated: Connection, fast: Boolean = false,
+                        observed: Boolean = false): Boolean {
         val index = data.connections.indexOfFirst { it === expected }
         if (index < 0) return false
         val next = data.copy(connections = data.connections.toMutableList().apply { set(index, updated) })
@@ -273,12 +369,15 @@ internal class Repository(
                 next.widgetContextPercent(fresh!!.fetchedAt)
             data = next
             expose(publishWidgets = updateContext)
-        } else commit(next)
+            if (observed) dispatch(updated.source.id, emptyList(), System.currentTimeMillis())
+        } else commit(next, updated.source.id.takeIf { observed })
         return true
     }
 
-    /** Collected only by the visible activity. Timed pulls remain available on unsupported Hubs. */
-    suspend fun watchHub() = withContext(Dispatchers.IO) {
+    /** The visible activity and opt-in monitoring service share one stream. */
+    suspend fun watchHub() = streamLock.withLock { streamHub() }
+
+    private suspend fun streamHub() = withContext(Dispatchers.IO) {
         load()
         val source = lock.withLock { data.server?.source?.takeIf { !it.publicStats && data.hubCadence == HUB_PUSH } }
             ?: return@withContext
@@ -303,7 +402,7 @@ internal class Repository(
                         val hub = incoming.copy(preferences = preferences ?: old?.preferences ?: HubPreferences())
                         val merged = if (old == null || old.historyFetchedAt == 0L) hub else hub.withCachedHistory(old)
                         val updated = Connection(source, push.copy(hub = merged)).withRecordsFrom(current)
-                        replace(current, updated, fast = true)
+                        replace(current, updated, fast = true, observed = true)
                     }
                 }
             } catch (e: CancellationException) {
@@ -362,7 +461,7 @@ internal class Repository(
         }
         currentCoroutineContext().ensureActive()
         lock.withLock {
-            if (replace(expected, changed, fast = foregroundAt != null)) {
+            if (replace(expected, changed, fast = foregroundAt != null, observed = changed.error.isBlank())) {
                 attempts[id] = Attempt(clock, clock + backoff)
             }
         }
