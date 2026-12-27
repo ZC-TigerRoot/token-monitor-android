@@ -9,7 +9,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.lifecycleScope
 import io.github.tokenmonitor.mobile.ui.MonitorApp
-import io.github.tokenmonitor.mobile.ui.MonitorTheme
 import io.github.tokenmonitor.mobile.widget.Launch
 import io.github.tokenmonitor.mobile.widget.Widgets
 import kotlinx.coroutines.CancellationException
@@ -24,7 +23,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) setRoute(intent)
-        setContent { MonitorTheme { MonitorApp(repo, route.value) } }
+        setContent { MonitorApp(repo, route.value) }
     }
 
     private fun setRoute(intent: Intent) {

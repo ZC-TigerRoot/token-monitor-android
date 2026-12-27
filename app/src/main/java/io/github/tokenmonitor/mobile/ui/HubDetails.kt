@@ -277,7 +277,7 @@ private fun UsageDetails(usage: Usage, prefs: HubPreferences) {
             val label = if (by == 0) displayName(row.name) else row.name
             CardBody(Modifier.clip(shape).clickable { picked = row }, padding = 14.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Logo(if (by == 0) row.name else "model", 32.dp)
+                    Logo(if (by == 0) row.name else "model", 32.dp, model = if (by == 1) row.name else null)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(label, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)

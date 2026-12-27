@@ -7,6 +7,9 @@ const { pathToFileURL } = require('node:url');
 const { createServer } = require('node:http');
 const upstream = path.resolve(process.argv[2] || '../token-monitor');
 const { createHub } = require(path.join(upstream, 'src/hub/server.js'));
+const { hashKey } = require(path.join(upstream, 'src/shared/hashKey.js'));
+const { codexAccountKey } = require(path.join(upstream, 'src/shared/providers/codex/auth.js'));
+const codexKey = codexAccountKey('Member@Example.Org', 'WORK-01');
 const { monthlyRollup } = require(path.join(upstream, 'src/shared/history.js'));
 const { fixedRangeUploadPages } = require(path.join(upstream, 'src/shared/fixedRangeClient.js'));
 const { projectPageUpload, projectUploadPages } = require(path.join(upstream, 'src/shared/projectPageClient.js'));
@@ -66,7 +69,7 @@ function device(index) {
     limits: {
       updatedAt: iso(), refreshMs: 300000,
       providers: [
-        { provider: 'codex', accountKey: 'sha256:' + 'a'.repeat(64), planLabel: 'Plus',
+        { provider: 'codex', accountKey: codexKey, planLabel: 'Plus',
           resetCredits: { availableCount: 2, nextExpiresAt: iso(2010) },
           status: 'ok', source: 'oauth', updatedAt: iso(index ? -2 : 0), windows: [
             { kind: 'session', windowMinutes: 300, usedPercent: index ? 70 : 27, resetsAt: iso(154) },
@@ -76,7 +79,7 @@ function device(index) {
           status: 'ok', planLabel: 'Pro', updatedAt: iso(), windows: [
             { kind: 'session', windowMinutes: 300, usedPercent: 59, resetsAt: iso(70) },
             { kind: 'weekly', usedPercent: 68, resetsAt: iso(1024) }
-          ] }] : [{ provider: 'deepseek', accountKey: 'sha256:' + 'c'.repeat(64), status: 'ok',
+          ] }] : [{ provider: 'deepseek', accountKey: hashKey('deepseek', 'example-only'), status: 'ok',
           updatedAt: iso(), windows: [], balance: { amount: 38.24, currency: 'CNY', todaySpend: 2.85 } }])
       ]
     },
@@ -118,9 +121,8 @@ async function seed(send, base, initial = true) {
     await put('sync/settings/modelAliases', {baseRevision: 0, value: {
       modelAliases: {'alias-a': 'demo-model'}, modelAliasGrouping: 'duplicates'}});
     await put('sync/settings/customPricing', {baseRevision: 0, value: [{modelId: 'demo-model', inputPerM: 0, outputPerM: 2}]});
-    const key = 'sha256:' + 'a'.repeat(64);
     await put('sync/settings/limitAccountPresentation', {baseRevision: 0, value: {
-      codex: {labels: {[key]: 'Work'}, order: [key]}}});
+      codex: {labels: {[codexKey]: 'Work'}, order: [codexKey]}}});
     await put('v2/subscriptions', {baseUpdatedAt: '', subscriptions: [
       {provider: 'codex', bindingMode: 'none', planName: 'Plus', amountMinor: 2000, currency: 'USD',
         startDate: '2025-01-31', interval: 'month', autoRenew: true}]});

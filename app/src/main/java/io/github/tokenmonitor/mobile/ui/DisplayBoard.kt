@@ -16,9 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,14 +31,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-
-internal val boardBackground = Color(0xFF080F10)
-private val dashboardColors = darkColorScheme(
-    background = boardBackground, surface = Color(0xFF142122), surfaceVariant = Color(0xFF263B3B),
-    onSurface = Color(0xFFF3FAF8), onSurfaceVariant = Color(0xFFA0B9B6), primary = mint,
-    primaryContainer = Color(0xFF1B4135), onPrimaryContainer = mint, outlineVariant = Color(0xFF2B3F40),
-    error = Color(0xFFFFAB82),
-)
 
 @Composable
 private fun DisplayWindow() {
@@ -71,8 +61,8 @@ private fun DisplayWindow() {
 @Composable
 internal fun DisplayBoard(data: Saved, now: Long, demo: Boolean, busy: Boolean, streaming: Boolean, refresh: () -> Unit, exit: () -> Unit) {
     DisplayWindow()
-    MaterialTheme(colorScheme = dashboardColors) {
-        Surface(Modifier.fillMaxSize(), color = boardBackground, contentColor = colors.onSurface) {
+    MaterialTheme(colorScheme = palette.board) {
+        Surface(Modifier.fillMaxSize(), color = colors.background, contentColor = colors.onSurface) {
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
                 val across = maxWidth >= 540.dp && maxWidth > maxHeight
                 val dense = maxHeight < 480.dp || maxWidth < 700.dp
@@ -140,13 +130,13 @@ private fun BoardHeader(data: Saved, now: Long, demo: Boolean, busy: Boolean, st
         else -> "每 ${intervalText(interval)}"
     }
     Row(Modifier.fillMaxWidth().height(if (dense) 45.dp else 64.dp), verticalAlignment = Alignment.CenterVertically) {
-        Image(painterResource(R.drawable.brand), null, Modifier.size(if (dense) 25.dp else 34.dp))
+        MonitorMark(if (dense) 25.dp else 34.dp)
         Spacer(Modifier.width(9.dp))
         if (!dense) {
             Text("Token Monitor", fontFamily = digits, fontWeight = FontWeight.Bold, fontSize = 20.sp)
             Spacer(Modifier.width(20.dp))
         }
-        Box(Modifier.size(7.dp).background(if (warning) colors.error else mint, CircleShape))
+        Box(Modifier.size(7.dp).background(if (warning) colors.error else colors.primary, CircleShape))
         val info = when {
             demo -> "离线演示"
             warning -> "部分数据为缓存"
@@ -175,8 +165,8 @@ private fun LargeNumber(value: String, modifier: Modifier, tint: Color = white, 
     }
 }
 
-private fun Modifier.displayPanel() = clip(shape).background(Brush.linearGradient(
-    listOf(Color(0xFF103D36), Color(0xFF0C2B29), Color(0xFF102324))))
+@Composable
+private fun Modifier.displayPanel() = clip(shape).background(palette.boardPanel)
 
 @Composable
 private fun TokenBoard(hub: HubUsage, now: Long, dense: Boolean) {
@@ -195,7 +185,7 @@ private fun TokenBoard(hub: HubUsage, now: Long, dense: Boolean) {
         val showTotals = maxHeight >= 140.dp
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("${labels[period]} Token", color = mint, fontSize = if (dense) 14.sp else 21.sp,
+                Text("${labels[period]} Token", color = colors.primary, fontSize = if (dense) 14.sp else 21.sp,
                     fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1)
                 Segments(labels, period, compact = true) { period = it }
             }
@@ -219,7 +209,7 @@ private fun TokenBoard(hub: HubUsage, now: Long, dense: Boolean) {
                     Column(Modifier.weight(1f)) {
                         Text("估算费用", color = colors.onSurfaceVariant, fontSize = if (dense) 11.sp else 14.sp)
                         LargeNumber(cost(selected?.cost, selected?.unpriced ?: 0, true),
-                            Modifier.fillMaxWidth().height(if (dense) 28.dp else 54.dp), mint, if (dense) 22 else 38)
+                            Modifier.fillMaxWidth().height(if (dense) 28.dp else 54.dp), colors.primary, if (dense) 22 else 38)
                     }
                 }
             }
@@ -231,15 +221,15 @@ private fun TokenBoard(hub: HubUsage, now: Long, dense: Boolean) {
 private fun DirectBoard(choice: Choice?, now: Long) {
     Column(Modifier.fillMaxSize().displayPanel().padding(22.dp)) {
         if (choice == null) {
-            Text("当前没有可显示的额度", color = mint)
+            Text("当前没有可显示的额度", color = colors.primary)
             return@Column
         }
         val account = choice.entry.account
         val item = choice.window
         Text(listOf(account.title, account.label, item.caption()).filter { it.isNotBlank() }.joinToString(" · "),
-            color = mint, fontWeight = FontWeight.SemiBold, fontSize = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            color = colors.primary, fontWeight = FontWeight.SemiBold, fontSize = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         LargeNumber(if (item.elapsed(now)) "—" else item.headline(true), Modifier.weight(1f).fillMaxWidth())
-        item.meterValue?.takeIf { item.meter && !item.elapsed(now) }?.let { Meter(it, mint, 10.dp) }
+        item.meterValue?.takeIf { item.meter && !item.elapsed(now) }?.let { Meter(it, colors.primary, 10.dp) }
         Text(listOf(if (choice.entry.cached) "缓存" else "手机直查", item.resetDescription(now)).filter { it.isNotBlank() }
             .joinToString(" · "), color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp))
     }
@@ -255,10 +245,10 @@ private fun BoardQuotaLine(choice: Choice, now: Long, selected: Boolean = false,
         Logo(account.provider, 30.dp)
         Spacer(Modifier.width(9.dp))
         Text(caption, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis,
-            fontSize = 14.sp, lineHeight = 18.sp, color = if (selected) mint else colors.onSurface)
+            fontSize = 14.sp, lineHeight = 18.sp, color = if (selected) colors.primary else colors.onSurface)
         Spacer(Modifier.width(8.dp))
         Text(if (window.elapsed(now)) "—" else window.headline(true),
-            color = if (choice.entry.cached || (window.percentLeft ?: 100.0) <= 20) colors.error else mint,
+            color = if (choice.entry.cached || (window.percentLeft ?: 100.0) <= 20) colors.error else colors.primary,
             fontWeight = FontWeight.Bold, fontFamily = digits, maxLines = 1)
     }
 }
@@ -275,7 +265,7 @@ private fun BoardSide(data: Saved, choice: Choice?, choices: List<Choice>, now: 
                 padding = if (dense) 13.dp else 22.dp) {
                 val item = choice.window
                 val expired = item.elapsed(now)
-                val tint = if (choice.entry.cached || expired || (item.percentLeft ?: 100.0) <= 20) colors.error else mint
+                val tint = if (choice.entry.cached || expired || (item.percentLeft ?: 100.0) <= 20) colors.error else colors.primary
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -283,7 +273,7 @@ private fun BoardSide(data: Saved, choice: Choice?, choices: List<Choice>, now: 
                             Text(listOf(account.title, account.label).filter { it.isNotBlank() }.joinToString(" · "),
                                 fontWeight = FontWeight.SemiBold, fontSize = if (dense) 16.sp else 22.sp,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                            if (canPick) Glyph(R.drawable.ic_arrow, "切换显示额度", size = 16.dp, tint = mint)
+                            if (canPick) Glyph(R.drawable.ic_arrow, "切换显示额度", size = 16.dp, tint = colors.primary)
                         }
                         Text(item.caption() + if (choice.entry.cached) " · 缓存" else "", color = colors.onSurfaceVariant,
                             fontSize = if (dense) 12.sp else 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -311,7 +301,7 @@ private fun BoardSide(data: Saved, choice: Choice?, choices: List<Choice>, now: 
                             Text("实时任务", fontWeight = FontWeight.Bold, fontSize = if (dense) 14.sp else 19.sp,
                                 modifier = Modifier.weight(1f))
                             if (tasks.isNotEmpty()) Text("${tasks.count { it.status == TaskStatus.RUNNING }} 运行中",
-                                color = mint, fontSize = if (dense) 12.sp else 14.sp)
+                                color = colors.primary, fontSize = if (dense) 12.sp else 14.sp)
                         }
                         if (tasks.isEmpty()) Text(data.taskMessage(), color = colors.onSurfaceVariant,
                             fontSize = if (dense) 12.sp else 15.sp, modifier = Modifier.padding(top = 8.dp))

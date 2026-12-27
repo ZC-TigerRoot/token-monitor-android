@@ -11,6 +11,7 @@ internal data class Quota(
     val spend: Spend? = null,
     val notice: String = "",
     val info: AccountInfo? = null,
+    val profileKey: String? = null,
 )
 
 internal object Plans {
@@ -95,8 +96,13 @@ internal object Plans {
             (it.left ?: 0) > 0 && (it.ends == null || it.ends > now)
         }
         val dates = grants.mapNotNull { it.ends }.distinct().sorted()
+        val account = body.child("account")?.text("uuid", "id").orEmpty().ifBlank { body.text("account_uuid") }
+        val org = body.child("organization")?.text("uuid", "id").orEmpty().ifBlank { body.text("organization_uuid") }
+        val profile = if (account.isNotBlank() && org.isNotBlank())
+            hubKey("claude-account", "account:$account:organization:$org") else null
         return Quota(windows, info = if (grants.isEmpty()) null else AccountInfo(
-            credits = ResetCredits(grants.sumOf { it.left ?: 0 }, dates.firstOrNull(), dates, grants)))
+            credits = ResetCredits(grants.sumOf { it.left ?: 0 }, dates.firstOrNull(), dates, grants)),
+            profileKey = profile)
     }
 
     fun copilot(body: JsonObject): Quota {

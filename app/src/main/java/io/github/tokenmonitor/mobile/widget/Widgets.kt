@@ -163,7 +163,9 @@ internal object Widgets {
             val usageOnly = !wide && data.usageOnly
             setOnClickPendingIntent(android.R.id.background, open(if (wide || usageOnly) OPEN_USAGE else OPEN_QUOTA))
             setOnClickPendingIntent(R.id.quota_part, open(if (usageOnly) OPEN_USAGE else OPEN_QUOTA))
-            setOnClickPendingIntent(R.id.widget_provider, open(if (data.hasSources) SETUP else OPEN_USAGE))
+            val setup = open(if (data.hasSources) SETUP else OPEN_USAGE)
+            setOnClickPendingIntent(R.id.widget_provider, setup)
+            setOnClickPendingIntent(R.id.widget_avatar, setup)
             setContentDescription(R.id.widget_provider, "${data.title(wide, now)}，设置此小组件")
             setOnClickPendingIntent(R.id.widget_refresh, refreshIntent(context, slot, data.hasSources))
             setOnClickPendingIntent(R.id.usage_part, open(if (wide || data.tokens != null) OPEN_USAGE else OPEN_QUOTA))
@@ -180,6 +182,23 @@ internal object Widgets {
     private fun WidgetData.title(wide: Boolean, now: Long) =
         if (!wide && usageOnly) usageTitle(now) else provider.ifBlank { "剩余额度" }
 
+    private val ThemeColor.accent get() = when (this) {
+        ThemeColor.GPT -> R.color.widget_accent
+        ThemeColor.CLAUDE -> R.color.widget_claude
+        ThemeColor.DEEPSEEK -> R.color.widget_deepseek
+        ThemeColor.GROK -> R.color.widget_grok
+    }
+
+    private val ThemeColor.alert get() = when (this) {
+        ThemeColor.CLAUDE, ThemeColor.GROK -> R.color.widget_alert_warm
+        else -> R.color.widget_alert
+    }
+
+    private fun RemoteViews.color(context: Context, viewId: Int, resource: Int, method: String = "setTextColor") {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setColor(viewId, method, resource)
+        else setInt(viewId, method, context.getColor(resource))
+    }
+
     // The in-app preview uses the same layout and data without any launcher actions.
     fun content(context: Context, wide: Boolean, data: WidgetData, now: Long, expanded: Boolean = false): RemoteViews {
         val layout = when {
@@ -190,6 +209,10 @@ internal object Widgets {
         return RemoteViews(context.packageName, layout).apply {
             val window = data.window
             val usageOnly = !wide && data.usageOnly
+            val theme = data.theme
+            color(context, R.id.widget_refresh, theme.accent, "setColorFilter")
+            setViewVisibility(R.id.widget_avatar, if (data.avatar == null) View.GONE else View.VISIBLE)
+            data.avatar?.let { setImageViewResource(R.id.widget_avatar, it.drawable) }
             setTextViewText(R.id.widget_provider, data.title(wide, now))
             val expired = window?.elapsed(now) == true
             setTextViewText(R.id.widget_value, when {
@@ -197,8 +220,8 @@ internal object Widgets {
                 expired -> "—"
                 else -> window?.headline(true) ?: "—"
             })
-            bindMeter(context, R.id.widget_value, R.id.widget_meter, window, now,
-                data.quotaError || (usageOnly && data.hubError))
+            val headlineColor = if (usageOnly && data.hubError) theme.alert else theme.accent
+            bindMeter(context, R.id.widget_value, R.id.widget_meter, window, now, theme, headlineColor)
             val label = when {
                 usageOnly -> "估算 ${data.cost}"
                 data.missingPin -> "额度不可用"
@@ -208,6 +231,7 @@ internal object Widgets {
             setTextViewText(R.id.widget_window, label)
             setTextViewText(R.id.widget_meta, if (usageOnly) data.syncTime(now) else data.quotaMeta(now))
             if (wide) {
+                color(context, R.id.widget_cost, theme.accent)
                 setTextViewText(R.id.widget_usage_title, data.usageTitle(now))
                 setTextViewText(R.id.widget_total, data.tokens?.let(::compact) ?: "—")
                 setTextViewText(R.id.widget_cost, if (data.tokens == null) "连接 Hub" else "估算 ${data.cost}")
@@ -224,25 +248,36 @@ internal object Widgets {
                 setTextViewText(R.id.widget_total, lines.firstOrNull()?.second.orEmpty())
                 setTextViewText(R.id.widget_lifetime_title, lines.getOrNull(1)?.first.orEmpty())
                 setTextViewText(R.id.widget_lifetime, lines.getOrNull(1)?.second.orEmpty())
-                val tone = if (data.hubError || data.tokens == null && data.quotaError) R.color.widget_alert else R.color.widget_text
-                setTextColor(R.id.widget_total, context.getColor(tone))
-                setTextColor(R.id.widget_lifetime, context.getColor(tone))
+                val tone = when {
+                    data.tokens == null -> theme.quotaColor(data.secondary, now, R.color.widget_text)
+                    data.hubError -> theme.alert
+                    else -> R.color.widget_text
+                }
+                color(context, R.id.widget_total, tone)
+                color(context, R.id.widget_lifetime, tone)
             }
         }
     }
 
+    // The cache timestamp indicates freshness. Only the window's own balance triggers a low-quota alert.
+    private fun ThemeColor.quotaColor(window: Window?, now: Long, normal: Int) = when {
+        window?.elapsed(now) == true -> R.color.widget_muted
+        (window?.percentLeft ?: 100.0) <= 20.0 -> alert
+        else -> normal
+    }
+
     private fun RemoteViews.bindMeter(context: Context, valueId: Int, meterId: Int, window: Window?,
-                                      now: Long, error: Boolean) {
-        val expired = window?.elapsed(now) == true
-        val color = when {
-            expired -> R.color.widget_muted
-            error || (window?.percentLeft ?: 100.0) <= 20.0 -> R.color.widget_alert
-            else -> R.color.widget_accent
-        }
-        setTextColor(valueId, context.getColor(color))
-        val ratio = window?.meterValue?.takeIf { window.meter && !expired }
+                                      now: Long, theme: ThemeColor, normal: Int = theme.accent) {
+        color(context, valueId, theme.quotaColor(window, now, normal))
+        val ratio = window?.meterValue?.takeIf { window.meter && !window.elapsed(now) }
         setViewVisibility(meterId, if (ratio != null) View.VISIBLE else View.GONE)
-        if (ratio != null) setProgressBar(meterId, 1000, (ratio * 10).roundToInt(), false)
+        if (ratio != null) {
+            setProgressBar(meterId, 1000, (ratio * 10).roundToInt(), false)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                setColorStateList(meterId, "setProgressTintList",
+                    if (theme == ThemeColor.GPT) R.color.widget_fill else theme.accent)
+            }
+        }
     }
 
     private fun RemoteViews.bindDetails(context: Context, data: WidgetData, now: Long) {
@@ -277,7 +312,7 @@ internal object Widgets {
             setTextViewText(R.id.widget_secondary_window, other.caption())
             setTextViewText(R.id.widget_secondary_value, other.headline(true))
             setTextViewText(R.id.widget_secondary_meta, data.quotaMeta(now, other))
-            bindMeter(context, R.id.widget_secondary_value, R.id.widget_secondary_meter, other, now, data.quotaError)
+            bindMeter(context, R.id.widget_secondary_value, R.id.widget_secondary_meter, other, now, data.theme)
         }
     }
 }

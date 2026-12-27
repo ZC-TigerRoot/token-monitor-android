@@ -63,6 +63,12 @@ class ScreenTest {
     }
     private fun tap(text: String) = compose.onNodeWithText(text).performClick()
 
+    private fun tapPhoneSetting(text: String) {
+        // Bring the refresh panel into view above the snackbar from the previous save.
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(1)
+        compose.onNodeWithText(text).performScrollTo().assertIsDisplayed().performClick()
+    }
+
     @Test fun demoIsReadOnlyAndHasAllPages() {
         start()
         screen("welcome")
@@ -82,13 +88,15 @@ class ScreenTest {
         screen("quotas")
         compose.onAllNodesWithText("每日记录").onFirst().performClick()
         compose.onNodeWithText("每日额度记录").assertIsDisplayed()
+        compose.onNodeWithText("14 天").assertIsDisplayed()
+        compose.onNodeWithContentDescription("5 小时剩余 73%", substring = true).assertIsSelected()
         tap("完成")
         compose.waitForIdle()
         compose.onNode(hasText("手机直查") and hasClickAction()).performClick()
         compose.onNodeWithText("DeepSeek").assertExists()
         compose.onNodeWithText("Codex").assertDoesNotExist()
         tap("设置")
-        tap("桌面小组件")
+        tapPhoneSetting("桌面小组件")
         screen("widgets")
         compose.onNodeWithContentDescription("返回").performClick()
         tap("退出演示")
@@ -104,7 +112,7 @@ class ScreenTest {
         screen("quotas-dark")
         tap("设置")
         screen("settings-dark")
-        compose.onNodeWithText("桌面小组件").performScrollTo().performClick()
+        tapPhoneSetting("桌面小组件")
         compose.onNodeWithText("2×2 额度与用量").assertIsDisplayed()
         screen("widgets-dark")
     }
@@ -259,10 +267,10 @@ class ScreenTest {
     @Test fun foregroundSettingsPersistIndependently() {
         start(Examples.data(System.currentTimeMillis()))
         tap("设置")
-        compose.onNodeWithText("Hub 前台刷新").performScrollTo().performClick()
+        tapPhoneSetting("Hub 前台刷新")
         tap("5 秒")
         compose.waitUntil(4000) { memory.saved.hubSeconds == 5 }
-        compose.onNodeWithText("直查前台刷新").performScrollTo().performClick()
+        tapPhoneSetting("直查前台刷新")
         tap("30 秒")
         compose.waitUntil(4000) { memory.saved.directSeconds == 30 }
         assertEquals(30, memory.saved.intervalMinutes)

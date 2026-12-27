@@ -14,12 +14,12 @@ data class QuotaRecord(
     val spend: Spend? = null,
 )
 
-private const val KEEP_DAYS = 14L
+internal const val QUOTA_DAYS = 14
 
 internal fun Connection.withRecordsFrom(previous: Connection?): Connection {
     val fresh = snapshot ?: return this
     val today = fresh.fetchedAt.localDate()
-    val start = today.minusDays(KEEP_DAYS - 1).toString()
+    val start = today.minusDays(QUOTA_DAYS - 1L).toString()
     val end = today.toString()
     // An offline desktop may omit an account from one successful Hub response.
     // Keep its readings within the same 14-day range, without rendering a phantom account.

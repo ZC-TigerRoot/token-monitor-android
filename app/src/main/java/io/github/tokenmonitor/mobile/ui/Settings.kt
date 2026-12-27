@@ -35,6 +35,7 @@ internal fun Settings(
     edit: (Source) -> Unit, add: () -> Unit, refresh: (String?) -> Unit,
     schedule: (Int) -> Unit, foreground: (Boolean, Int) -> Unit, monitor: () -> Unit,
     widgets: () -> Unit, exit: () -> Unit,
+    appearance: @Composable () -> Unit,
 ) {
     var frequency by remember { mutableStateOf<Frequency?>(null) }
     val intervals = linkedMapOf(0 to "仅手动与打开时", 15 to "15 分钟", 30 to "30 分钟", 60 to "1 小时", 180 to "3 小时")
@@ -42,6 +43,8 @@ internal fun Settings(
     var license by remember { mutableStateOf(false) }
     AdaptivePanels(first = {
         if (demo) Notice("正在查看离线示例。退出演示后即可添加自己的服务器和账户。")
+        Section("外观")
+        appearance()
         Section("同步服务器")
         val server = data.server
         if (server == null) {

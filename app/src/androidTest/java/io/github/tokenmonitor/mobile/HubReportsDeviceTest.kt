@@ -5,7 +5,9 @@ import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.tokenmonitor.mobile.data.SealedFile
+import io.github.tokenmonitor.mobile.data.forDisplay
 import io.github.tokenmonitor.mobile.model.*
+import io.github.tokenmonitor.mobile.network.codexKey
 import io.github.tokenmonitor.mobile.widget.WidgetData
 import io.github.tokenmonitor.mobile.widget.Widgets
 import org.junit.Assert.*
@@ -15,6 +17,37 @@ import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class HubReportsDeviceTest {
+    @Test fun quotaMatchIsRebuiltAfterVaultReloadWithoutMergingHistory() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = SealedFile(context, "test-quota-${UUID.randomUUID()}", Saved.serializer())
+        val now = System.currentTimeMillis()
+        val key = codexKey("member@example.org", "work-01")
+        val hub = Source(Service.HUB, id = "hub", secret = "hub-fixture")
+        val phone = Source(Service.CODEX, id = "phone", secret = "direct-fixture", codexOAuth = true,
+            accountId = "work-01", oauthAccountKey = key)
+        val remote = Account("hub/codex/$key", "codex", "Codex", windows = listOf(Window("每周", 62.0)))
+        val direct = remote.copy(id = phone.id, windows = listOf(Window("每周", 60.0)), profileKey = key)
+        val saved = Saved(listOf(
+            Connection(hub, Snapshot(now, accounts = listOf(remote))).withRecordsFrom(null),
+            Connection(phone, Snapshot(now, accounts = listOf(direct))).withRecordsFrom(null),
+        ), pin = Pin(phone.id, "每周"))
+        try {
+            file.write(saved)
+            val restored = requireNotNull(file.read())
+            assertEquals(saved, restored)
+            assertTrue(restored.readings.all { it.account.match == null })
+            val display = restored.forDisplay()
+            assertTrue(display.readings.all { it.account.match?.kind == MatchKind.ACCOUNT })
+            assertTrue(display.readings.all { it.account.profileKey == null && it.connection.source.oauthAccountKey.isEmpty() })
+            assertEquals(60.0, display.selected(now)?.window?.percentLeft)
+            assertEquals(listOf("62%", "60%"), display.readings.map {
+                it.connection.records.getValue(it.account.id).quotaChart(now.localDate()).series.single().points.last()?.label
+            })
+        } finally {
+            file.delete()
+        }
+    }
+
     @Test fun encryptedAggregatesSurviveReloadButSessionAndProjectRowsRemainInMemory() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val file = SealedFile(context, "test-analytics-${UUID.randomUUID()}", Saved.serializer())

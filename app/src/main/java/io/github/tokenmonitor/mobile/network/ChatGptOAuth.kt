@@ -11,7 +11,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.net.UnknownHostException
 import java.net.URLEncoder
-import java.util.Base64
 
 /** Codex device authorization. All endpoints are fixed, including the page opened in the system browser. */
 internal class ChatGptOAuth(
@@ -104,7 +103,7 @@ internal class ChatGptOAuth(
         val tokens = request(session, Step.EXCHANGE) {
             http.post(TOKEN, form, contentType = "application/x-www-form-urlencoded")
         }
-        return authorized(draft.copy(accountId = "", oauthUserId = "", refreshToken = ""), tokens)
+        return authorized(draft.copy(accountId = "", oauthUserId = "", refreshToken = "", oauthAccountKey = ""), tokens)
     }
 
     suspend fun renew(source: Source): Source {
@@ -128,8 +127,8 @@ internal class ChatGptOAuth(
         val refresh = tokens.field("refresh_token") ?: source.refreshToken
         // Routing and expiry hints from the issuer response only. The authenticated usage
         // endpoint must accept the bearer before a new account can be saved.
-        val accessClaims = claims(access)
-        val profiles = listOfNotNull(claims(tokens.field("id_token")), accessClaims)
+        val accessClaims = tokenClaims(access)
+        val profiles = listOfNotNull(tokenClaims(tokens.field("id_token")), accessClaims)
         fun claim(name: String) = profiles.firstNotNullOfOrNull {
             it.child("https://api.openai.com/auth")?.text(name).orEmpty().ifBlank { it.text(name) }.ifEmpty { null }
         }
@@ -141,12 +140,9 @@ internal class ChatGptOAuth(
             throw Problem("ChatGPT 用户已变更，请重新登录", 401)
         val expiry = tokens.num("expires_in")?.takeIf { it in 1.0..31_536_000.0 }?.let { now() + (it * 1000).toLong() }
             ?: accessClaims?.time("exp")
+        val email = profiles.firstNotNullOfOrNull { it.codexEmail() }
+        val identity = if (email == null) source.oauthAccountKey else codexKey(email, account)
         return source.copy(secret = access, accountId = account, oauthUserId = user, codexOAuth = true, refreshToken = refresh,
-            expiresAt = expiry).normalized()
-    }
-
-    private fun claims(token: String?): JsonObject? {
-        val part = token?.split('.', limit = 3)?.takeIf { it.size == 3 }?.get(1) ?: return null
-        return runCatching { wireJson.parseToJsonElement(Base64.getUrlDecoder().decode(part).decodeToString()).obj() }.getOrNull()
+            expiresAt = expiry, oauthAccountKey = identity).normalized()
     }
 }

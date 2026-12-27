@@ -54,7 +54,7 @@ internal class Repository(
 
     private fun expose(publishWidgets: Boolean = true) {
         // UI and widget projections do not contain credentials.
-        val safe = data.copy(connections = data.connections.map { it.copy(source = it.source.redacted()) })
+        val safe = data.forDisplay()
         val warning = if (!publishWidgets) state.value.warning else try {
             publish(safe)
             ""
@@ -103,7 +103,7 @@ internal class Repository(
         val selected = if (reuse) {
             requireNotNull(before)
             val value = draft.copy(secret = before.secret, refreshToken = before.refreshToken, oauthUserId = before.oauthUserId,
-                expiresAt = before.expiresAt).normalized()
+                expiresAt = before.expiresAt, oauthAccountKey = before.oauthAccountKey).normalized()
             if (!value.sameDestination(before)) throw Problem("地址或账户已更换，请重新填写密钥")
             value
         } else draft.normalized()
@@ -174,6 +174,13 @@ internal class Repository(
 
     suspend fun showWidgetContext(enabled: Boolean) = withContext(Dispatchers.IO) {
         lock.withLock { commit(data.copy(widgetContext = enabled)) }
+    }
+
+    suspend fun updateAppearance(change: (Appearance) -> Appearance) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val next = change(data.appearance)
+            if (next != data.appearance) commit(data.copy(appearance = next))
+        }
     }
 
     /** Never hand credentials to a composable or retain a previous server's response after an edit. */

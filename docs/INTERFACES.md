@@ -25,6 +25,13 @@
 - `limits.providers` 按上游的窗口、积分、余额、消费、状态和重置时间展示。只要上游同步了兼容字段，手机就能显示没有直查适配器的服务。匿名账户或重复且无法区分的账户跳过长期关联。
 - Hub 提供当前的额度快照。手机按账户保存最近 14 个自然日中各日最后一次有效记录。缺失的记录不插值，不把账户充值、重置或窗口变化推算成消费。
 
+### 额度图表与跨来源识别
+
+- 图表以最后一次成功读取的手机本地日期为截止日。按窗口、指标和币种拆分序列，百分比固定在 0–100%，余额按实际范围绘制，消费柱从零线起算。缺失日断线，不限量单独标示。周、月和累计消费均为各日读取的快照。
+- 仅把私有 Hub 有稳定标识的账户与同服务的直查连接进行本机比对。按上游 [hashKey.js](https://github.com/Javis603/token-monitor/blob/3b2f86ce0143827fde93683bbb5ed8d81727efe7/src/shared/hashKey.js) 的编码规则匹配 `accountKey`。Ollama、OpenCode 和 Cline 还可使用上游提供的 `accountKeyAliases`。重复标识或一次命中多个 Hub 账户时不确认关联。
+- [Codex](https://github.com/Javis603/token-monitor/blob/3b2f86ce0143827fde93683bbb5ed8d81727efe7/src/shared/providers/codex/auth.js) 同时核对规范化的邮箱和工作区。仅有工作区、邮箱前缀、显示名、套餐或相同读数时不判断为同一账户。GLM Team 按组织与项目识别共享额度池。部分服务仅能核对同一密钥，第三方站点还要匹配适配器和地址。CodingPass 0.1.0 的额度结果缺少可供比对的用户标识。
+- 比对不增加请求。服务端返回的账户身份只以摘要参与关联，直查密钥的比对摘要在内存中生成。界面展示的关联不写入账户绑定、不合并读数，也不影响组件固定和历史保留。详见 [AccountKeys.kt](../app/src/main/java/io/github/tokenmonitor/mobile/network/AccountKeys.kt) 和 [AccountMatches.kt](../app/src/main/java/io/github/tokenmonitor/mobile/data/AccountMatches.kt)。
+
 ### 明细与统计范围
 
 - 会话与项目从私有统计和分页获取。只把会话摘要、项目、分时记录和订阅账本留在内存。观察状态过期后会话仍可出现在今日或本月记录中。会话页不加载对话正文、问题内容或逐条工具调用。

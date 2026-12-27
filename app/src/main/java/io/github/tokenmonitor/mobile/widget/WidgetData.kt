@@ -1,5 +1,6 @@
 package io.github.tokenmonitor.mobile.widget
 
+import io.github.tokenmonitor.mobile.ModelAvatar
 import io.github.tokenmonitor.mobile.model.*
 import kotlinx.serialization.Serializable
 
@@ -23,6 +24,8 @@ internal data class WidgetData(
     val monthCost: String? = null,
     val allTimeCost: String? = null,
     val contextPercent: Double? = null,
+    val theme: ThemeColor = ThemeColor.GPT,
+    val avatar: ModelAvatar? = null,
 ) {
     companion object {
         private fun Usage.estimate() = cost?.let { cost(it, unpriced, short = true) }
@@ -49,6 +52,8 @@ internal data class WidgetData(
                 quotaError = read?.cached == true,
                 missingPin = saved.pin != null && choice == null,
                 contextPercent = saved.widgetContextPercent(now),
+                theme = saved.appearance.theme,
+                avatar = if (saved.appearance.animeMode) read?.account?.provider?.let(ModelAvatar::find) else null,
             )
         }
     }

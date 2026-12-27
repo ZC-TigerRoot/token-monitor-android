@@ -1,5 +1,6 @@
 package io.github.tokenmonitor.mobile
 
+import io.github.tokenmonitor.mobile.data.forDisplay
 import io.github.tokenmonitor.mobile.model.*
 import io.github.tokenmonitor.mobile.network.*
 import kotlinx.coroutines.runBlocking
@@ -10,6 +11,16 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class HubIntegrationTest {
+    private fun compareQuota(source: Source, snapshot: Snapshot): List<Reading> {
+        val local = Source(Service.CODEX, id = "phone", secret = "demo", accountId = "work-01")
+        val key = Source(Service.DEEPSEEK, id = "api", secret = "example-only")
+        val codex = Account(local.id, "codex", "Codex", profileKey = codexKey("member@example.org", local.accountId))
+        val deepSeek = Account(key.id, "deepseek", "DeepSeek")
+        return Saved(listOf(Connection(source, snapshot),
+            Connection(local, Snapshot(snapshot.fetchedAt, accounts = listOf(codex))),
+            Connection(key, Snapshot(snapshot.fetchedAt, accounts = listOf(deepSeek))))).forDisplay().readings
+    }
+
     @Test fun readsPrivateReportsAndVersionedPagesFromBothUpstreamServers() {
         assumeTrue("Run with the test fixture", System.getenv("RUN_HUB_TEST") == "1")
         runBlocking {
@@ -41,6 +52,10 @@ class HubIntegrationTest {
                 assertEquals("demo-model", hub.preferences.aliases["alias-a"])
                 assertEquals(0.0, hub.preferences.pricing.single().input)
                 assertEquals("Work", hub.preferences.present(snapshot.accounts).first { it.provider == "codex" }.label)
+                val compared = compareQuota(source, snapshot)
+                assertEquals(2, compared.count { it.account.match?.kind == MatchKind.ACCOUNT })
+                assertEquals(2, compared.count { it.account.match?.kind == MatchKind.CREDENTIAL })
+                assertEquals("Work", compared.single { it.account.id == "phone" }.account.match?.peer)
                 assertEquals(2L, reader.status().count)
                 assertEquals(38, reader.histories().getValue("notebook").days.size)
                 assertEquals(2000L, reader.subscriptions(hub.preferences).entries.single().plans.single().minor)
@@ -120,6 +135,7 @@ class HubIntegrationTest {
             assertEquals(HubPreferences(), preview.preferences)
             assertEquals(3, public.accounts.size)
             assertTrue(public.accounts.none { it.identified || it.label.isNotBlank() })
+            assertTrue(compareQuota(source.copy(publicStats = true, secret = ""), public).none { it.account.match != null })
             val denied = runCatching { gateway.fetch(source.copy(secret = "denied"), null) }.exceptionOrNull()
             assertTrue(denied is Problem && denied.status == 401)
         }

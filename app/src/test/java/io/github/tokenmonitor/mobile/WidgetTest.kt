@@ -71,6 +71,7 @@ class WidgetTest {
     }
 
     private fun View.label(id: Int) = findViewById<TextView>(id).text.toString()
+    private fun View.textColor(id: Int) = findViewById<TextView>(id).currentTextColor
 
     @Test @Config(qualifiers = "zh-rCN-w1280dp-h800dp-land-xhdpi")
     fun wideWidgetRespondsToActualHostSizeAndKeepsTapTargets() {
@@ -260,6 +261,46 @@ class WidgetTest {
         }
     }
 
+    @Test fun cachedWeeklyResetClearsLowQuotaColorOnReapply() {
+        val weekly = Window("每周", percentLeft = 20.0, resetsAt = now)
+        val low = data.copy(window = weekly)
+        val reset = low.copy(window = weekly.copy(percentLeft = 100.0, resetsAt = now + 7 * 86_400_000L),
+            quotaError = true, observedAt = now)
+        for (wide in listOf(false, true)) {
+            val width = if (wide) 344 else 160
+            val slot = WidgetSlot(0, wide)
+            val card = hosted(Widgets.views(context, slot, low, now - 1), width, 160)
+            assertEquals(context.getColor(R.color.widget_alert), card.textColor(R.id.widget_value))
+
+            Widgets.views(context, slot, reset, now).reapply(context, card)
+            (card.parent as FrameLayout).resize(width, 160)
+            if (!wide) card.capture("widget-weekly-reset")
+            assertEquals("每周剩余", card.label(R.id.widget_window))
+            assertEquals("100%", card.label(R.id.widget_value))
+            assertEquals(1000, card.findViewById<ProgressBar>(R.id.widget_meter).progress)
+            assertEquals("缓存 ${now.clock(now)}", card.label(R.id.widget_meta))
+            assertEquals(context.getColor(R.color.widget_accent), card.textColor(R.id.widget_value))
+        }
+    }
+
+    @Test @Config(qualifiers = "zh-rCN-w1280dp-h800dp-land-night-xhdpi")
+    fun cachedQuotaWindowsUseTheirOwnRemainingPercent() {
+        val cached = data.copy(tokens = null, quotaError = true, hubError = true,
+            window = Window("5 小时", 20.0), secondary = Window("每周", 100.0))
+        val expanded = hosted(Widgets.content(context, true, cached, now, expanded = true), 600, 285)
+        assertEquals(context.getColor(R.color.widget_alert), expanded.textColor(R.id.widget_value))
+        assertEquals(context.getColor(R.color.widget_accent), expanded.textColor(R.id.widget_secondary_value))
+        assertTrue(expanded.label(R.id.widget_secondary_meta).startsWith("缓存"))
+
+        val compact = draw(false, 160, 160, cached)
+        assertEquals("100%", compact.label(R.id.widget_total))
+        assertEquals(context.getColor(R.color.widget_text), compact.textColor(R.id.widget_total))
+        val swapped = cached.copy(window = cached.secondary, secondary = cached.window)
+        Widgets.content(context, false, swapped, now).reapply(context, compact)
+        assertEquals(context.getColor(R.color.widget_accent), compact.textColor(R.id.widget_value))
+        assertEquals(context.getColor(R.color.widget_alert), compact.textColor(R.id.widget_total))
+    }
+
     @Test fun compactCardFitsWeeklyResetAndLongTotalsInATallCell() {
         val weekly = data.copy(
             window = Window("每周", percentLeft = 37.0, resetsAt = Instant.parse("2027-01-03T06:25:00Z").toEpochMilli()),
@@ -288,6 +329,9 @@ class WidgetTest {
         assertEquals("今日 Token", hub.label(R.id.widget_provider))
         assertEquals("1.28M", hub.label(R.id.widget_value))
         assertEquals("本月 Token", hub.label(R.id.widget_usage_title))
+        Widgets.content(context, false, data.copy(window = null, hubError = true), now).reapply(context, hub)
+        assertEquals(context.getColor(R.color.widget_alert), hub.textColor(R.id.widget_value))
+        assertEquals(context.getColor(R.color.widget_alert), hub.textColor(R.id.widget_total))
         val direct = draw(false, 160, 154, data.copy(tokens = null, allTimeTokens = null, monthTokens = null,
             secondary = Window("每周", percentLeft = 42.0)), "widget-compact-direct")
         assertEquals("每周剩余", direct.label(R.id.widget_usage_title))
@@ -314,6 +358,7 @@ class WidgetTest {
         val expired = data.copy(window = data.window!!.copy(resetsAt = now - 1))
         val view = draw(false, 110, 100, expired)
         assertEquals("—", view.label(R.id.widget_value))
+        assertEquals(context.getColor(R.color.widget_muted), view.textColor(R.id.widget_value))
         assertEquals("待刷新", view.label(R.id.widget_meta))
         assertEquals(View.GONE, view.findViewById<ProgressBar>(R.id.widget_meter).visibility)
         val stale = draw(true, 300, 100,
@@ -327,6 +372,48 @@ class WidgetTest {
     }
 
     @Suppress("DEPRECATION")
+    @Test fun appearanceUsesTheSelectedProviderAndResetsOnReapply() {
+        val sample = Examples.data(now).copy(appearance = Appearance(ThemeColor.DEEPSEEK, true),
+            widgetPins = mapOf(7 to Pin("example/claude", "每周")))
+        val cache = WidgetCache.from(sample, listOf(WidgetSlot(7, false)), now)
+        assertEquals(ModelAvatar.GPT, cache.default.avatar)
+        assertEquals(ModelAvatar.CLAUDE, cache[7].avatar)
+        assertEquals(ThemeColor.DEEPSEEK, cache[7].theme)
+        for ((w, h) in listOf(120 to 110, 250 to 100, 420 to 190)) {
+            fun render(value: WidgetData) = Widgets.content(context, w > 120, value, now, w >= 420)
+            val card = hosted(render(cache.default), w, h)
+            val avatar = card.findViewById<android.widget.ImageView>(R.id.widget_avatar)
+            assertEquals(View.VISIBLE, avatar.visibility)
+            assertNotNull(avatar.drawable)
+            assertEquals(context.getColor(R.color.widget_deepseek), card.textColor(R.id.widget_value))
+            assertEquals(context.getColor(R.color.widget_deepseek),
+                card.findViewById<ProgressBar>(R.id.widget_meter).progressTintList?.defaultColor)
+            val label = card.findViewById<TextView>(R.id.widget_provider)
+            assertEquals(0, label.layout.getEllipsisCount(0))
+            card.capture("appearance-widget-$w")
+            render(cache[7].copy(theme = ThemeColor.CLAUDE)).reapply(context, card)
+            assertEquals(context.getColor(R.color.widget_alert_warm), card.textColor(R.id.widget_value))
+            render(data).reapply(context, card)
+            assertEquals(View.GONE, avatar.visibility)
+            assertEquals(context.getColor(R.color.widget_accent), card.textColor(R.id.widget_value))
+            assertEquals(context.getColor(R.color.widget_fill),
+                card.findViewById<ProgressBar>(R.id.widget_meter).progressTintList?.defaultColor)
+        }
+    }
+
+    @Test @Config(qualifiers = "zh-rCN-w392dp-h852dp-night-xxhdpi")
+    fun nightWidgetShowsTheChosenAccentAndNoAvatarForUnrecognizedProviders() {
+        val sample = Examples.data(now).copy(appearance = Appearance(ThemeColor.GROK, true))
+        val selected = WidgetData.from(sample, now)
+        val view = draw(true, 344, 160, selected, "appearance-widget-night")
+        assertEquals(context.getColor(R.color.widget_grok), view.textColor(R.id.widget_cost))
+        assertEquals(context.getColor(R.color.widget_grok), view.textColor(R.id.widget_value))
+        assertTrue(view.findViewById<View>(R.id.widget_avatar).hasOnClickListeners())
+        val custom = Account("custom", "thirdparty", "GPT", windows = listOf(Window("余额", 45.0)))
+        val source = Connection(Source(Service.CUSTOM), Snapshot(now, accounts = listOf(custom)))
+        assertNull(WidgetData.from(sample.copy(pin = null, connections = listOf(source)), now).avatar)
+    }
+
     @Test fun properProviderIsolationAndMetadataForSelectedFlavor() {
         val pm = context.packageManager
         val xiaomi = BuildConfig.FLAVOR == "xiaomi"

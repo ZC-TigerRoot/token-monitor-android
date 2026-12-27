@@ -138,7 +138,7 @@ internal fun TimingLines(value: Timing?) {
 @Composable
 internal fun PartsChart(parts: TokenParts) {
     val slices = listOf(
-        Triple("普通输入", parts.input, colors.primary),
+        Triple("普通输入", parts.input, brandColor("codex")),
         Triple("缓存读取", parts.read, brandColor("deepseek")),
         Triple("缓存写入", parts.write, brandColor("claude")),
         Triple("输出 Token", parts.output, brandColor("cursor")),

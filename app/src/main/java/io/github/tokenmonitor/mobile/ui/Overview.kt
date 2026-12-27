@@ -14,7 +14,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -27,14 +26,18 @@ import java.time.LocalDate
 import kotlin.math.min
 
 @Composable
-internal fun Welcome(connect: () -> Unit, direct: () -> Unit, sample: () -> Unit) {
+internal fun Welcome(connect: () -> Unit, direct: () -> Unit, sample: () -> Unit, appearance: @Composable () -> Unit) {
+    var customize by rememberSaveable { mutableStateOf(false) }
+    if (customize) DetailSheet("外观", { customize = false }) { appearance() }
     @Composable
     fun Intro() {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(painterResource(R.drawable.brand), null, Modifier.size(42.dp))
+                MonitorMark(42.dp)
                 Spacer(Modifier.width(12.dp))
-                Text("Token Monitor", fontFamily = digits, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.6).sp)
+                Text("Token Monitor", fontFamily = digits, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                    letterSpacing = (-.6).sp, modifier = Modifier.weight(1f))
+                GlyphButton(R.drawable.ic_palette, "外观设置", tint = colors.primary) { customize = true }
             }
             Spacer(Modifier.height(32.dp))
             Text("随时查看用量和额度", fontSize = 28.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold,
@@ -49,24 +52,25 @@ internal fun Welcome(connect: () -> Unit, direct: () -> Unit, sample: () -> Unit
         val today = remember { LocalDate.now() }
         Column(Modifier.fillMaxWidth().heroSurface().padding(20.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("今日 Token", fontSize = 14.sp, color = mint)
+                Text("今日 Token", fontSize = 14.sp, color = palette.highlight)
                 Spacer(Modifier.weight(1f))
-                Pill("示例数据", Color(0xFFDCFFF3), white.copy(.12f))
+                Pill("示例数据", palette.muted, white.copy(.12f))
             }
             Text("1,284,690", fontSize = 39.sp, fontFamily = digits, fontWeight = FontWeight.Bold, color = white,
                 letterSpacing = (-1.6).sp, maxLines = 1)
             Spacer(Modifier.height(12.dp))
-            Sparkline(listOf(55L, 69L, 41L, 80L, 60L, 108L, 92L), today, showDates = false)
+            Sparkline(listOf(55L, 69L, 41L, 80L, 60L, 108L, 92L), today, Modifier.height(52.dp), showDates = false)
             Spacer(Modifier.height(18.dp))
             HorizontalDivider(color = white.copy(.16f))
             Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Glyph(R.drawable.tool_codex, size = 20.dp, tint = white)
+                if (LocalAppearance.current.animeMode) Logo("codex", 26.dp)
+                else Glyph(R.drawable.tool_codex, size = 20.dp, tint = white)
                 Spacer(Modifier.width(8.dp))
                 Text("Codex", color = white, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                 Spacer(Modifier.weight(1f))
-                Text("5 小时剩余 ", color = Color(0xFFC9DFD7), fontSize = 12.sp)
-                Text("73%", fontFamily = digits, color = mint, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("5 小时剩余 ", color = palette.muted, fontSize = 12.sp)
+                Text("73%", fontFamily = digits, color = palette.highlight, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -172,26 +176,28 @@ internal fun Overview(data: Saved, now: Long, demo: Boolean, connect: () -> Unit
     })
 }
 
-private fun Modifier.heroSurface() = clip(RoundedCornerShape(26.dp))
-    .background(Brush.linearGradient(listOf(Color(0xFF0D302D), Color(0xFF14473D), Color(0xFF0A352F))))
-    .drawBehind {
-        drawCircle(Brush.radialGradient(listOf(Color(0x2238D3A1), Color.Transparent),
+@Composable
+private fun Modifier.heroSurface(): Modifier {
+    val theme = palette
+    return clip(RoundedCornerShape(26.dp)).background(theme.hero).drawBehind {
+        drawCircle(Brush.radialGradient(listOf(theme.swatch.copy(alpha = .13f), Color.Transparent),
             Offset(size.width, 0f), size.width * .82f), radius = size.width,
             center = Offset(size.width, 0f))
     }
+}
 
 @Composable
 private fun Hero(hub: HubUsage, period: Int, usage: Usage?, roomy: Boolean, select: (Int) -> Unit, trends: () -> Unit) {
     Column(Modifier.fillMaxWidth().heroSurface().padding(horizontal = 19.dp, vertical = 17.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Token 用量", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color(0xFFC7E9DE),
+            Text("Token 用量", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = palette.muted,
                 modifier = Modifier.weight(1f))
             Row(Modifier.clip(CircleShape).background(white.copy(.09f)).padding(3.dp)) {
                 listOf("今日", "本月", "累计").forEachIndexed { i, text ->
-                    Box(Modifier.clip(CircleShape).background(if (period == i) mint else Color.Transparent)
+                    Box(Modifier.clip(CircleShape).background(if (period == i) palette.highlight else Color.Transparent)
                         .clickable { select(i) }.padding(horizontal = 10.dp, vertical = 6.dp)) {
                         Text(text, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold,
-                            color = if (period == i) ink else Color(0xFFD7F0E7))
+                            color = if (period == i) palette.ink else palette.muted)
                     }
                 }
             }
@@ -205,15 +211,15 @@ private fun Hero(hub: HubUsage, period: Int, usage: Usage?, roomy: Boolean, sele
             else -> 24.sp
         }, letterSpacing = (-1.6).sp, fontFamily = digits, fontWeight = FontWeight.Bold, maxLines = 1)
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (usage == null) "该周期暂无数据" else "估算费用", fontSize = 13.sp, color = Color(0xFFB5D8CD))
+            Text(if (usage == null) "该周期暂无数据" else "估算费用", fontSize = 13.sp, color = palette.muted)
             if (usage != null) {
-                Text(cost(usage.cost, usage.unpriced), color = mint, fontSize = 15.sp, fontFamily = digits,
+                Text(cost(usage.cost, usage.unpriced), color = palette.highlight, fontSize = 15.sp, fontFamily = digits,
                     fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 7.dp))
             }
             Spacer(Modifier.weight(1f))
             if ((hub.deviceCount ?: hub.devices.size) > 0) {
-                Glyph(R.drawable.ic_screen, size = 13.dp, tint = Color(0xFFC2DBD2))
-                Text(" ${hub.deviceCount ?: hub.devices.size} 台设备", fontSize = 12.sp, color = Color(0xFFC2DBD2))
+                Glyph(R.drawable.ic_screen, size = 13.dp, tint = palette.muted)
+                Text(" ${hub.deviceCount ?: hub.devices.size} 台设备", fontSize = 12.sp, color = palette.muted)
             }
         }
         val end = LocalDate.parse(hub.date)
@@ -224,7 +230,7 @@ private fun Hero(hub: HubUsage, period: Int, usage: Usage?, roomy: Boolean, sele
         if (week.count { it != null } > 1) {
             Spacer(Modifier.height(12.dp))
             Column(Modifier.fillMaxWidth().clickable(onClickLabel = "查看每日趋势", onClick = trends)) {
-                if (period != 0) Text("近 7 日 Token", fontSize = 11.sp, color = mint)
+                if (period != 0) Text("近 7 日 Token", fontSize = 11.sp, color = palette.highlight)
                 Sparkline(week, end, Modifier.height(if (roomy) 96.dp else 60.dp))
             }
         }
@@ -233,7 +239,7 @@ private fun Hero(hub: HubUsage, period: Int, usage: Usage?, roomy: Boolean, sele
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 for ((label, value) in listOf("输出 Token" to usage.output, "缓存读取" to usage.cacheRead)) {
                     if (value != null) Column(Modifier.weight(1f)) {
-                        Text(label, color = Color(0xFFB5D8CD), fontSize = 12.sp)
+                        Text(label, color = palette.muted, fontSize = 12.sp)
                         Text(grouped(value), color = white, fontFamily = digits, fontSize = 20.sp,
                             fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -243,11 +249,11 @@ private fun Hero(hub: HubUsage, period: Int, usage: Usage?, roomy: Boolean, sele
         usage?.timing?.let { timing ->
             val rates = listOfNotNull(timing.perSecond?.let { "输出 ${rate(it)} tok/s" },
                 timing.perMinute?.let { "消耗 ${compact(it.toLong())} tok/min" })
-            if (rates.isNotEmpty()) Text(rates.joinToString("  ·  "), fontSize = 12.sp, color = mint,
+            if (rates.isNotEmpty()) Text(rates.joinToString("  ·  "), fontSize = 12.sp, color = palette.highlight,
                 modifier = Modifier.padding(top = 8.dp))
         }
         if ((usage?.unpriced ?: 0) > 0) {
-            Text("部分模型没有定价，费用仅含已计价部分", fontSize = 11.sp, color = mint)
+            Text("部分模型没有定价，费用仅含已计价部分", fontSize = 11.sp, color = palette.highlight)
         }
     }
 }
@@ -261,18 +267,19 @@ private fun DirectHero(choice: Choice, now: Long, open: () -> Unit) {
             Text(listOf(account.title, account.label).filter { it.isNotBlank() }.joinToString(" · "),
                 fontWeight = FontWeight.SemiBold, color = white,
                 modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Pill(if (choice.entry.cached) "缓存" else "手机直查", mint, white.copy(.1f))
+            Pill(if (choice.entry.cached) "缓存" else "手机直查", palette.highlight, white.copy(.1f))
         }
         Spacer(Modifier.height(12.dp))
         Text(if (window.elapsed(now)) "待刷新" else window.headline(), color = white, fontFamily = digits,
             fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.7).sp)
         Text(listOf(window.caption(), window.resetDescription(now)).filter { it.isNotEmpty() }.joinToString(" · "),
-            color = mint, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+            color = palette.highlight, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
     }
 }
 
 @Composable
 internal fun Sparkline(samples: List<Long?>, end: LocalDate, modifier: Modifier = Modifier, showDates: Boolean = true) {
+    val theme = palette
     val peak = samples.filterNotNull().maxOrNull()?.coerceAtLeast(1) ?: 1
     Canvas(modifier.fillMaxWidth().defaultMinSize(minHeight = if (showDates) 60.dp else 52.dp)
         .semantics { contentDescription = "近七日 Token 趋势" }) {
@@ -288,7 +295,7 @@ internal fun Sparkline(samples: List<Long?>, end: LocalDate, modifier: Modifier 
             drawLine(white.copy(alpha = .08f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx(),
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 8f)))
         }
-        val brush = Brush.verticalGradient(listOf(mint.copy(.30f), mint.copy(.01f)))
+        val brush = Brush.verticalGradient(listOf(theme.highlight.copy(.30f), theme.highlight.copy(.01f)))
         for ((i, p) in points.withIndex()) {
             if (p == null) continue
             val prev = points.getOrNull(i - 1)
@@ -297,16 +304,16 @@ internal fun Sparkline(samples: List<Long?>, end: LocalDate, modifier: Modifier 
                     moveTo(prev.x, prev.y)
                     cubicTo(prev.x + step * .42f, prev.y, p.x - step * .42f, p.y, p.x, p.y)
                 }
-                drawPath(line, mint, style = Stroke(2.35.dp.toPx(), cap = StrokeCap.Round))
+                drawPath(line, theme.highlight, style = Stroke(2.35.dp.toPx(), cap = StrokeCap.Round))
                 line.lineTo(p.x, size.height)
                 line.lineTo(prev.x, size.height)
                 line.close()
                 drawPath(line, brush)
-            } else if (points.getOrNull(i + 1) == null) drawCircle(mint, 2.8.dp.toPx(), p)
+            } else if (points.getOrNull(i + 1) == null) drawCircle(theme.highlight, 2.8.dp.toPx(), p)
             if (i == points.lastIndex) {
-                drawCircle(mint.copy(.2f), 6.dp.toPx(), p)
-                drawCircle(ink, 4.dp.toPx(), p)
-                drawCircle(mint, 3.dp.toPx(), p)
+                drawCircle(theme.highlight.copy(.2f), 6.dp.toPx(), p)
+                drawCircle(theme.ink, 4.dp.toPx(), p)
+                drawCircle(theme.highlight, 3.dp.toPx(), p)
             }
         }
     }
@@ -315,7 +322,7 @@ internal fun Sparkline(samples: List<Long?>, end: LocalDate, modifier: Modifier 
             samples.forEachIndexed { i, _ ->
                 val date = end.minusDays((samples.lastIndex - i).toLong())
                 Text("${date.monthValue}/${date.dayOfMonth}", fontSize = 10.sp,
-                    color = if (i == samples.lastIndex) mint else Color(0xFFADCCC2))
+                    color = if (i == samples.lastIndex) theme.highlight else theme.muted)
             }
         }
     }
@@ -347,7 +354,7 @@ internal fun BreakdownPanel(
             val device = if (index == 2) devices.find { it.second === row }?.first else null
             val key = when (index) { 0 -> row.name; 1 -> "model"; else -> "device" }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Logo(key, 36.dp)
+                Logo(key, 36.dp, model = if (index == 1) row.name else null)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

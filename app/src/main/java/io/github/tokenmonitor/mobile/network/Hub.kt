@@ -143,6 +143,9 @@ private fun WireStats.privateView(now: Long): Pair<PrivateStats, List<LiveTask>?
 }
 
 internal object Hub {
+    private val aliasProviders = setOf("ollama", "opencode", "cline")
+    private val hashedKey = Regex("sha256:[a-f0-9]{64}")
+
     fun event(input: InputStream, source: Source, now: Long): Snapshot {
         val event = parse<WireEvent>(input)
         if (event.type != "stats") throw Problem("Hub 推送类型不兼容")
@@ -235,12 +238,14 @@ internal object Hub {
         }
         val plan = if (source.publicStats) "" else item.text("planLabel", "accountLabel").takeUnless { it == label }.orEmpty()
         val key = if (source.publicStats) "" else item.text("accountKey")
+        val aliases = if (key.isBlank() || provider !in aliasProviders) emptyList()
+            else item["accountKeyAliases"].strings().asSequence().filter(hashedKey::matches).distinct().take(16).toList()
         return Account(
             id = "${source.id}/$id/${key.ifBlank { "anonymous-$index" }}",
             identified = key.isNotEmpty(),
             provider = provider, title = title, label = label, plan = plan, windows = windows, spend = spend,
             status = status, stale = item.flag("stale") == true, updated = item.time("updatedAt"),
-            info = info,
+            info = info, keyAliases = aliases,
         )
     }
 

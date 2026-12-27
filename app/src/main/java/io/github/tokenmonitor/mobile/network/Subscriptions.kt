@@ -106,7 +106,8 @@ internal object Subscriptions {
             }.sumOf { it.num("costUsd")?.takeIf { amount -> amount > 0 } ?: 0.0 }
             if (charged > 0 && charged.isFinite()) spend = Spend("USD", month = charged / 100_000_000)
         }
-        Quota(windows, if (planRows.isNotEmpty()) "ClinePass" else "", spend)
+        Quota(windows, if (planRows.isNotEmpty()) "ClinePass" else "", spend,
+            profileKey = id?.let { hubKey("cline", it) })
     }
 
     suspend fun factory(now: Long, get: suspend (String) -> JsonObject): Quota {
@@ -172,6 +173,6 @@ internal object Subscriptions {
                     used = used, limit = total, resets = usage.time("endDate"))
             }
         }
-        return Quota(windows, plan)
+        return Quota(windows, plan, profileKey = id.takeIf { it.isNotBlank() }?.let { hubKey("factory", it) })
     }
 }

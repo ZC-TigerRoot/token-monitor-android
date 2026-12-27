@@ -67,9 +67,13 @@ internal fun BriefQuota(read: Reading, item: Window?, now: Long) {
             Row(Modifier.fillMaxWidth().padding(top = 5.dp)) {
                 Text(summary, color = if (read.cached) colors.error else colors.onSurfaceVariant, fontSize = 11.sp,
                     lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Text(if (read.fromHub) "同步" else "直查", fontSize = 11.sp, lineHeight = 16.sp, color = colors.onSurfaceVariant)
+                val source = if (read.fromHub) "同步" else "直查"
+                val match = account.match?.takeUnless { it.kind == MatchKind.UNKNOWN }
+                Text(if (match == null) source else "$source · ${match.label}", fontSize = 11.sp, lineHeight = 16.sp,
+                    color = if (match == null) colors.onSurfaceVariant else colors.primary)
             }
         }
+        QuotaLogButton(read, now, compact = true)
     }
 }
 
@@ -96,7 +100,8 @@ internal fun Quotas(data: Saved, now: Long, demo: Boolean, pin: (Pin?) -> Unit,
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Row(Modifier.fillMaxWidth().clip(panel).clickable(onClick = widgets).padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text("共 ${entries.size} 个账户", fontSize = 13.sp, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
+                    val unit = if (filter == 0 && entries.any { it.account.match != null }) "项额度" else "个账户"
+                    Text("共 ${entries.size} $unit", fontSize = 13.sp, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
                     Glyph(R.drawable.ic_grid, size = 15.dp, tint = colors.primary)
                     Text(" 桌面小组件", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.primary)
                     Glyph(R.drawable.ic_arrow, size = 14.dp, tint = colors.primary)
@@ -104,7 +109,7 @@ internal fun Quotas(data: Saved, now: Long, demo: Boolean, pin: (Pin?) -> Unit,
             }
         }
         if (entries.any { !it.account.identified }) item(span = { GridItemSpan(maxLineSpan) }) {
-            Notice("服务器未提供稳定标识的账户只显示当前额度，无法固定或保留每日记录。")
+            Notice("缺少稳定标识的账户仅显示当前额度，无法与手机直查比对、固定或保留每日记录。")
         }
         items(entries) { entry ->
             AccountCard(entry, now, data.pin, if (demo) null else pin)
@@ -130,6 +135,24 @@ private fun AccountCard(read: Reading, now: Long, selected: Pin?, onPin: ((Pin?)
                         fontSize = 12.sp, lineHeight = 17.sp)
             }
             Pill(if (read.fromHub) "Hub 同步" else "手机直查")
+        }
+        account.match?.let { match ->
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (match.kind == MatchKind.UNKNOWN) {
+                    Caption("无法确认与 Hub 是否为同一账户")
+                } else {
+                    val source = if (read.fromHub) "手机直查" else "Hub 同步"
+                    val name = when {
+                        match.peerCount > 1 -> "（${match.peerCount} 项）"
+                        match.peer.isBlank() -> ""
+                        else -> "「${match.peer}」"
+                    }
+                    Glyph(R.drawable.ic_check, size = 15.dp, tint = colors.primary)
+                    Spacer(Modifier.width(5.dp))
+                    Text("${match.label} · $source$name", color = colors.primary, fontSize = 12.sp,
+                        lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
         val problem = read.connection.error.ifBlank { account.problem() }
         if (problem.isNotBlank()) {
@@ -158,8 +181,6 @@ private fun AccountCard(read: Reading, now: Long, selected: Pin?, onPin: ((Pin?)
         if (note.isNotBlank()) Text(note, fontSize = 12.sp, lineHeight = 18.sp,
             color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
         val time = account.updated ?: read.connection.snapshot?.fetchedAt
-        val records = read.connection.records[account.id].orEmpty()
-        var showRecords by remember(account.id) { mutableStateOf(false) }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 36.dp),
             verticalAlignment = Alignment.CenterVertically) {
             if (time != null) {
@@ -167,15 +188,8 @@ private fun AccountCard(read: Reading, now: Long, selected: Pin?, onPin: ((Pin?)
                 Text(" ${time.clock(now, true)} " + if (account.updated == null) "读取" else "更新",
                     fontSize = 11.sp, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
             } else Spacer(Modifier.weight(1f))
-            if (records.isNotEmpty()) {
-                Row(Modifier.clip(panel).clickable { showRecords = true }.padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Text("每日记录", fontSize = 13.sp, color = colors.primary, fontWeight = FontWeight.Medium)
-                    Glyph(R.drawable.ic_arrow, size = 15.dp, tint = colors.primary)
-                }
-            }
+            QuotaLogButton(read, now)
         }
-        if (showRecords) QuotaLog(account, records, now) { showRecords = false }
     }
 }
 

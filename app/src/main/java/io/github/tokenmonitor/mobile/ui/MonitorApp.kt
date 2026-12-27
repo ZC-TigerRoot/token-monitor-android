@@ -1,7 +1,6 @@
 package io.github.tokenmonitor.mobile.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -16,7 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -30,6 +28,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.tokenmonitor.mobile.R
 import io.github.tokenmonitor.mobile.data.Repository
+import io.github.tokenmonitor.mobile.data.State as MonitorState
 import io.github.tokenmonitor.mobile.model.*
 import io.github.tokenmonitor.mobile.network.explain
 import io.github.tokenmonitor.mobile.widget.Launch
@@ -48,6 +47,13 @@ internal enum class Page(val title: String, val icon: Int) {
 @Composable
 internal fun MonitorApp(repo: Repository, route: Launch = Launch()) {
     val state by repo.ui.collectAsStateWithLifecycle()
+    MonitorTheme(state.saved.appearance) {
+        MonitorContent(repo, route, state)
+    }
+}
+
+@Composable
+private fun MonitorContent(repo: Repository, route: Launch, state: MonitorState) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val snack = remember { SnackbarHostState() }
@@ -61,7 +67,7 @@ internal fun MonitorApp(repo: Repository, route: Launch = Launch()) {
     var demoRequested by rememberSaveable { mutableStateOf(false) }
     val demo = demoRequested && state.saved.connections.isEmpty()
     val sample = remember(demo) { if (demo) Examples.data(System.currentTimeMillis()) else null }
-    val data = sample ?: state.saved
+    val data = sample?.copy(appearance = state.saved.appearance) ?: state.saved
     val session: EditorSession = viewModel()
     var draft by session.draft
     var choose by remember { mutableStateOf(false) }
@@ -183,7 +189,7 @@ internal fun MonitorApp(repo: Repository, route: Launch = Launch()) {
     }
     if (!state.ready) {
         Box(Modifier.fillMaxSize().background(colors.background), contentAlignment = Alignment.Center) {
-            Image(painterResource(R.drawable.brand), null, Modifier.size(62.dp))
+            MonitorMark(62.dp)
         }
         return
     }
@@ -195,6 +201,11 @@ internal fun MonitorApp(repo: Repository, route: Launch = Launch()) {
         return
     }
     val fullScreen = noSource || editor != null || widgets || state.locked
+    val appearance: @Composable () -> Unit = {
+        AppearanceCard(data.appearance,
+            onTheme = { theme -> runAction { repo.updateAppearance { it.copy(theme = theme) } } },
+            onAnime = { enabled -> runAction { repo.updateAppearance { it.copy(animeMode = enabled) } } })
+    }
     BoxWithConstraints(Modifier.fillMaxSize().background(colors.background)) {
         val rail = maxWidth >= 600.dp && !fullScreen
         Row(Modifier.fillMaxSize()) {
@@ -243,7 +254,7 @@ internal fun MonitorApp(repo: Repository, route: Launch = Launch()) {
                                     page = if (input.service.isHub) Page.HOME else Page.QUOTA
                                     message("连接成功，已保存到本机")
                                 })
-                            noSource -> Welcome(::addHub, { choose = true }, { widgets = false; demoRequested = true })
+                            noSource -> Welcome(::addHub, { choose = true }, { widgets = false; demoRequested = true }, appearance)
                             widgets -> WidgetSettings(data, now, demo, widgetId, onBack = { widgets = false },
                                 pin = ::widgetPin, showContext = { enabled -> runAction { repo.showWidgetContext(enabled) } })
                             page == Page.HOME -> Overview(data, now, demo, ::addHub, { choose = true }, ::navigate) { tab, period ->
@@ -264,7 +275,7 @@ internal fun MonitorApp(repo: Repository, route: Launch = Launch()) {
                                 { draft = it }, { choose = true }, ::refresh,
                                 { value -> runAction { repo.schedule(value); message("刷新设置已保存") } },
                                 { hub, seconds -> runAction { repo.foregroundInterval(hub, seconds); message("刷新设置已保存") } },
-                                { monitor = true }, ::manageWidgets, ::exitDemo)
+                                { monitor = true }, ::manageWidgets, ::exitDemo, appearance)
                         }
                     }
                 }
@@ -310,7 +321,7 @@ private fun Header(page: Page, data: Saved, busy: Boolean, demo: Boolean, now: L
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 9.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
         if (page == Page.HOME) {
-            Image(painterResource(R.drawable.brand), null, Modifier.size(38.dp))
+            MonitorMark(38.dp)
             Spacer(Modifier.width(10.dp))
         }
         Column(Modifier.weight(1f)) {

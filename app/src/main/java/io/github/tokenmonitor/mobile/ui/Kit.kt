@@ -4,7 +4,6 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -27,45 +26,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.tokenmonitor.mobile.ModelAvatar
 import io.github.tokenmonitor.mobile.R
 
 internal val digits = FontFamily(Font(R.font.manrope_bold, FontWeight.Bold))
-internal val ink = Color(0xFF0C342F)
-internal val mint = Color(0xFF8CF6C6)
 internal val white = Color.White
 internal val shape = RoundedCornerShape(24.dp)
 internal val panel = RoundedCornerShape(16.dp)
 internal val colors @Composable get() = MaterialTheme.colorScheme
 
-private val day = lightColorScheme(
-    primary = Color(0xFF007761), onPrimary = white,
-    primaryContainer = Color(0xFFDCF5EB), onPrimaryContainer = Color(0xFF006A55),
-    secondaryContainer = Color(0xFFDCF5EB), onSecondaryContainer = Color(0xFF006A55),
-    background = Color(0xFFF4F7F6), onBackground = Color(0xFF142B26),
-    surface = white, onSurface = Color(0xFF142B26),
-    surfaceVariant = Color(0xFFECF1F0), onSurfaceVariant = Color(0xFF61726E),
-    surfaceContainerLow = white, surfaceContainer = Color(0xFFF1F5F4),
-    surfaceContainerHigh = white, surfaceContainerHighest = Color(0xFFEBF1EF),
-    outline = Color(0xFFA9B8B4), outlineVariant = Color(0xFFE4EBE9),
-    error = Color(0xFFAD461E), errorContainer = Color(0xFFFFEEE4),
-    onErrorContainer = Color(0xFF8F371A),
-)
-private val night = darkColorScheme(
-    primary = Color(0xFF76E4BD), onPrimary = Color(0xFF0C342B),
-    primaryContainer = Color(0xFF1F453A), onPrimaryContainer = Color(0xFF92EBC9),
-    secondaryContainer = Color(0xFF1F453A), onSecondaryContainer = Color(0xFF92EBC9),
-    background = Color(0xFF101716), onBackground = Color(0xFFF3F8F6),
-    surface = Color(0xFF1B2523), onSurface = Color(0xFFF3F8F6),
-    surfaceVariant = Color(0xFF283734), onSurfaceVariant = Color(0xFFA1B7B0),
-    surfaceContainerLow = Color(0xFF1B2523), surfaceContainer = Color(0xFF25312F),
-    surfaceContainerHigh = Color(0xFF22312E), surfaceContainerHighest = Color(0xFF30413E),
-    outline = Color(0xFF5E716C), outlineVariant = Color(0xFF314541),
-    error = Color(0xFFFFAB82), errorContainer = Color(0xFF45291E), onErrorContainer = Color(0xFFFFD8C3),
-)
-
 @Composable
-internal fun MonitorTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) night else day, content = content)
+internal fun MonitorMark(size: Dp) {
+    Glyph(R.drawable.ic_monitor_mark, size = size, tint = palette.highlight,
+        modifier = Modifier.background(palette.ink, RoundedCornerShape(30)))
 }
 
 @Composable
@@ -187,7 +160,7 @@ internal fun Empty(icon: Int, heading: String, detail: String, action: String? =
 }
 
 private fun logoId(id: String): Int? = when (id.lowercase()) {
-    "codex", "openai" -> R.drawable.tool_codex
+    "codex", "openai", "chatgpt", "gpt" -> R.drawable.tool_codex
     "codingpass" -> R.drawable.tool_codingpass
     "claude", "anthropic" -> R.drawable.tool_claude
     "deepseek", "dsh" -> R.drawable.tool_deepseek
@@ -226,10 +199,11 @@ private fun logoId(id: String): Int? = when (id.lowercase()) {
 }
 
 @Composable
-internal fun brandColor(id: String): Color = when (id) {
+internal fun brandColor(id: String): Color = when (id.lowercase()) {
     "codingpass" -> if (colors.surface.luminance() < .5f) Color(0xFFFF996B) else Color(0xFFD44510)
-    "claude" -> if (colors.surface.luminance() < .5f) Color(0xFFFFAE86) else Color(0xFFC15D36)
-    "codex" -> if (colors.surface.luminance() < .5f) Color(0xFF65DCC6) else Color(0xFF008773)
+    "claude", "anthropic" -> if (colors.surface.luminance() < .5f) Color(0xFFFFAE86) else Color(0xFFC15D36)
+    "codex", "openai", "chatgpt", "gpt" -> if (colors.surface.luminance() < .5f) Color(0xFF65DCC6) else Color(0xFF008773)
+    "grok", "xai" -> if (colors.surface.luminance() < .5f) Color(0xFFFFD858) else Color(0xFF9C7000)
     "deepseek", "dsh", "gemini", "gemini-cli", "kimi" ->
         if (colors.surface.luminance() < .5f) Color(0xFF99BCFF) else Color(0xFF3E6EDA)
     "copilot", "cursor", "openrouter", "kiro" ->
@@ -239,7 +213,12 @@ internal fun brandColor(id: String): Color = when (id) {
 }
 
 @Composable
-internal fun Logo(id: String, size: Dp = 40.dp) {
+internal fun Logo(id: String, size: Dp = 40.dp, model: String? = null) {
+    val avatar = if (LocalAppearance.current.animeMode) ModelAvatar.find(model ?: id) else null
+    if (avatar != null) {
+        Image(painterResource(avatar.drawable), null, Modifier.size(size).clip(RoundedCornerShape(size * .34f)))
+        return
+    }
     val icon = logoId(id)
     val tint = brandColor(id)
     Box(Modifier.size(size).background(tint.copy(alpha = .11f), RoundedCornerShape(size * .34f)),

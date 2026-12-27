@@ -5,6 +5,10 @@
     <color name="widget_text">#112D28</color>
     <color name="widget_muted">#55706B</color>
     <color name="widget_accent">#007B64</color>
+    <color name="widget_claude">#A84317</color>
+    <color name="widget_deepseek">#2953C4</color>
+    <color name="widget_grok">#795600</color>
+    <color name="widget_alert_warm">#B42339</color>
     <color name="widget_track">#E1EEEB</color>
     <color name="widget_fill">#019E79</color>
     <color name="widget_alert">#BA5324</color>

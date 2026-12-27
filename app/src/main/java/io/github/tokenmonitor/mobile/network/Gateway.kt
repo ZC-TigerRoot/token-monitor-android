@@ -55,6 +55,7 @@ internal class Gateway(
             spend = result.spend,
             updated = instant,
             info = result.info,
+            profileKey = result.profileKey,
         )
         if (!account.hasReading && !(selected.service == Service.CODINGPASS && result.notice.isNotBlank()))
             throw Problem("接口未返回可识别的额度，请检查套餐、密钥类型或字段映射")
@@ -76,8 +77,11 @@ private class Direct(
 
     suspend fun query(verify: Boolean): Quota = when (source.service) {
         Service.HUB -> error("Hub is handled by the aggregate reader")
-        Service.CODEX -> Plans.codex(request("https://chatgpt.com/backend-api/wham/usage",
-            if (source.accountId.isBlank()) bearer else bearer + ("ChatGPT-Account-Id" to source.accountId)))
+        Service.CODEX -> {
+            val usage = request("https://chatgpt.com/backend-api/wham/usage",
+                if (source.accountId.isBlank()) bearer else bearer + ("ChatGPT-Account-Id" to source.accountId))
+            Plans.codex(usage).copy(profileKey = source.codexProfileKey(usage))
+        }
         Service.CODINGPASS -> CodingPass.query(transport, source.secret, verify)
         Service.CLAUDE -> Plans.claude(request("https://api.anthropic.com/api/oauth/usage?cedar_ember=1",
             bearer + ("anthropic-beta" to "oauth-2025-04-20")), now)
@@ -90,7 +94,10 @@ private class Direct(
         Service.KIMI -> Plans.kimi(request("https://api.kimi.com/coding/v1/usages"))
         Service.OLLAMA -> Plans.ollama(request("https://ollama.com/api/balance"))
         Service.OPENCODE_GO -> Subscriptions.openCode(request("https://opencode.ai/zen/go/v1/usage"))
-        Service.HERMES -> Subscriptions.hermes(request("https://portal.nousresearch.com/api/oauth/account"), now)
+        Service.HERMES -> {
+            val body = request("https://portal.nousresearch.com/api/oauth/account")
+            Subscriptions.hermes(body, now).copy(profileKey = source.hermesProfileKey(body))
+        }
         Service.CLINE -> Subscriptions.cline(now) { request(it) }
         Service.FACTORY -> Subscriptions.factory(now) { url ->
             request(url, bearer + mapOf(
@@ -212,6 +219,6 @@ private class Direct(
         val zone = URLEncoder.encode(ZoneId.systemDefault().id, "UTF-8")
         val month = async { optional { withTimeoutOrNull(8000) { request("$base/usage/stats?period=month&timezone=$zone") } } }
         val all = async { optional { withTimeoutOrNull(8000) { request("$base/usage/dashboard/stats") } } }
-        Wallets.sub2api(me, month.await(), all.await())
+        Wallets.sub2api(me, month.await(), all.await()).copy(profileKey = source.sub2ApiProfileKey(me))
     }
 }

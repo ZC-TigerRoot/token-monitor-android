@@ -65,9 +65,10 @@ data class Source(
     val oauthUserId: String = "",
     val refreshToken: String = "",
     val expiresAt: Long? = null,
+    internal val oauthAccountKey: String = "",
 ) {
     val title get() = name.ifBlank { service.title }
-    fun redacted() = copy(secret = "", refreshToken = "", oauthUserId = "", expiresAt = null)
+    fun redacted() = copy(secret = "", refreshToken = "", oauthUserId = "", expiresAt = null, oauthAccountKey = "")
 
     override fun toString() = "Source($service)"
 }
@@ -191,10 +192,22 @@ data class Account(
     val updated: Long? = null,
     val identified: Boolean = true,
     val info: AccountInfo? = null,
+    // User-scoped identifiers from a verified response and aliases from a private Hub.
+    internal val profileKey: String? = null,
+    internal val keyAliases: List<String> = emptyList(),
+    @Transient val match: AccountMatch? = null,
 ) {
     val hasReading get() = windows.isNotEmpty() || spend?.meaningful == true || info?.hasReading == true
     val available get() = status == "ok" || status == "rateLimited"
     fun canPin(window: Window) = identified && windows.count { it.name == window.name } == 1
+}
+
+enum class MatchKind(val label: String) {
+    ACCOUNT("同一账户"), CREDENTIAL("同一密钥"), POOL("同一额度池"), UNKNOWN("无法确认"),
+}
+
+data class AccountMatch(val kind: MatchKind, val peer: String = "", val group: Int? = null, val peerCount: Int = 1) {
+    val label get() = kind.label + (group?.let { " #$it" } ?: "")
 }
 
 @Serializable
@@ -225,6 +238,7 @@ data class Saved(
     val hubSeconds: Int = HUB_PUSH,
     val directSeconds: Int = 300,
     val widgetContext: Boolean = false,
+    val appearance: Appearance = Appearance(),
 ) {
     fun forWidget(id: Int) = widgetPins[id]?.let { copy(pin = it) } ?: this
 }

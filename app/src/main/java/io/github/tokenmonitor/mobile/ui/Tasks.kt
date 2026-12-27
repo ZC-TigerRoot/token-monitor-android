@@ -11,7 +11,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -77,7 +76,7 @@ internal fun TaskLine(task: LiveTask, dense: Boolean = false, now: Long) {
     var expanded by remember(session?.key, task.client, task.device) { mutableStateOf(false) }
     val tint = when (task.status) {
         TaskStatus.RUNNING -> colors.primary
-        TaskStatus.WAITING -> if (colors.background == boardBackground) Color(0xFFFFCA81) else colors.error
+        TaskStatus.WAITING -> colors.error
         TaskStatus.RECENT -> colors.onSurfaceVariant
     }
     val tool = displayName(task.client)

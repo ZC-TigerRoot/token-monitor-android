@@ -158,6 +158,7 @@ class InsightsScreenTest {
         tap("项目")
         screen("projects-narrow-night")
         tap("设置")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("桌面小组件"))
         compose.onNodeWithText("桌面小组件").performScrollTo().performClick()
         compose.onNodeWithText("4×2 显示上下文占用").performScrollTo()
         compose.onNode(isToggleable()).performClick()

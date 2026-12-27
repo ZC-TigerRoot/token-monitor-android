@@ -168,6 +168,41 @@ class InDeviceTest {
         assertEquals(layouts, discovered)
     }
 
+    @Test fun appearanceReloadsFromTheVaultAndUpdatesExistingCards() {
+        val store = TestVault(context, "test-${UUID.randomUUID()}")
+        val now = System.currentTimeMillis()
+        try {
+            val appearance = Appearance(ThemeColor.DEEPSEEK, animeMode = true)
+            val restored = runBlocking {
+                val original = Repository(store, Gateway())
+                original.load()
+                original.updateAppearance { appearance }
+                val next = Repository(store, Gateway())
+                next.load()
+                next.ui.value.saved
+            }
+            assertEquals(Saved(appearance = appearance), restored)
+            val sample = Examples.data(now)
+            val themed = WidgetData.from(sample.copy(appearance = restored.appearance), now)
+            instrumentation.runOnMainSync {
+                for ((wide, expanded) in listOf(false to false, true to false, true to true)) {
+                    fun render(value: WidgetData) = Widgets.content(context, wide, value, now, expanded)
+                    val card = render(themed).apply(context, null)
+                    val avatar = card.findViewById<android.widget.ImageView>(R.id.widget_avatar)
+                    assertEquals(View.VISIBLE, avatar.visibility)
+                    assertNotNull(avatar.drawable)
+                    val value = card.findViewById<TextView>(R.id.widget_value)
+                    assertEquals(context.getColor(R.color.widget_deepseek), value.currentTextColor)
+                    render(WidgetData.from(sample, now)).reapply(context, card)
+                    assertEquals(View.GONE, avatar.visibility)
+                    assertEquals(context.getColor(R.color.widget_accent), value.currentTextColor)
+                }
+            }
+        } finally {
+            store.clear()
+        }
+    }
+
     @Test fun remoteViewsCanInflateAndPopulateOnThisAndroidVersion() {
         val now = System.currentTimeMillis()
         val d = WidgetData.from(Examples.data(now), now)

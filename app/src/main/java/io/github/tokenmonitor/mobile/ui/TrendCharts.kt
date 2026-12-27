@@ -35,7 +35,8 @@ internal fun TrendBars(
             .mapValues { (_, rows) -> rows.sumOf { it.value(metric) } }
             .filterValues { it > 0 }.entries.sortedByDescending { it.value }.take(4).map { it.key }
     }
-    val palette = listOf(colors.primary, brandColor("deepseek"), brandColor("cursor"), brandColor("claude"))
+    // Keep stacked categories distinct even when the chosen theme is orange or blue.
+    val palette = listOf(brandColor("codex"), brandColor("deepseek"), brandColor("cursor"), brandColor("claude"))
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth().height(130.dp), verticalAlignment = Alignment.Bottom) {
             points.forEachIndexed { i, (key, point) ->

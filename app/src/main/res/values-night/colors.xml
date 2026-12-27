@@ -4,6 +4,10 @@
     <color name="widget_text">#F4FFFB</color>
     <color name="widget_muted">#B0C8C2</color>
     <color name="widget_accent">#7DEBC6</color>
+    <color name="widget_claude">#FFB48A</color>
+    <color name="widget_deepseek">#9EBFFF</color>
+    <color name="widget_grok">#FFD858</color>
+    <color name="widget_alert_warm">#FF9FAB</color>
     <color name="widget_track">#34514C</color>
     <color name="widget_fill">#67E4B9</color>
     <color name="widget_alert">#FFAB7A</color>

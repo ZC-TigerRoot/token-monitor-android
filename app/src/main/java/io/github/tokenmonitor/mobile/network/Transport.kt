@@ -87,7 +87,7 @@ private fun validPath(path: String): Boolean {
 fun Source.normalized(): Source {
     if (publicStats && !service.isHub) throw Problem("仅 Worker 支持公开统计")
     if (codexOAuth && service != Service.CODEX ||
-        !codexOAuth && (refreshToken.isNotEmpty() || oauthUserId.isNotEmpty() || expiresAt != null))
+        !codexOAuth && (refreshToken.isNotEmpty() || oauthUserId.isNotEmpty() || expiresAt != null || oauthAccountKey.isNotEmpty()))
         throw Problem("授权与账户类型不匹配，请重新连接")
     if (codexOAuth && (refreshToken.length > 16384 || refreshToken.any { it !in '!'..'~' }))
         throw Problem("授权无效，请重新使用 ChatGPT 登录")
