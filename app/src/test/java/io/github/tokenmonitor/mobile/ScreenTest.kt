@@ -48,10 +48,10 @@ class ScreenTest {
         Examples.data(System.currentTimeMillis()).connections.first { it.source.service == source.service }.snapshot!!
     })
 
-    private fun start(data: Saved = Saved()) {
+    private fun start(data: Saved = Saved(), repo: Repository = repository) {
         memory.saved = data
-        runBlocking { repository.load() }
-        compose.setContent { MonitorTheme { MonitorApp(repository) } }
+        runBlocking { repo.load() }
+        compose.setContent { MonitorTheme { MonitorApp(repo) } }
         compose.waitForIdle()
     }
     private fun screen(name: String) {
@@ -95,6 +95,8 @@ class ScreenTest {
         compose.onNode(hasText("手机直查") and hasClickAction()).performClick()
         compose.onNodeWithText("DeepSeek").assertExists()
         compose.onNodeWithText("Codex").assertDoesNotExist()
+        compose.onNodeWithText("编辑账户").assertDoesNotExist()
+        compose.onNodeWithText("删除账户").assertDoesNotExist()
         tap("设置")
         tapPhoneSetting("桌面小组件")
         screen("widgets")
@@ -147,6 +149,103 @@ class ScreenTest {
         compose.onNodeWithText("查看每日 Token 和费用").assertExists()
         tap("趋势")
         compose.onNodeWithText("同步后查看每天用量").assertExists()
+    }
+
+    @Test fun expiredCookieCanBeReplacedFromQuotasWithoutCreatingAnotherAccount() {
+        val source = Source(Service.CODINGPASS, name = "工作", secret = "session=expired")
+        val account = Account(source.id, "codingpass", "CodingPass", source.name, windows = listOf(Window("每周", 50.0)))
+        val link = Connection(source, Snapshot(System.currentTimeMillis(), accounts = listOf(account)), "登录已失效")
+        val fake = Fixtures { call ->
+            when {
+                call.headers["Cookie"] != "session=fresh; other=1" -> """{"userId":null}"""
+                call.url.endsWith("/state") -> """{"userId":"member"}"""
+                call.url.endsWith("/usage") -> """{"quota":{"limitWeekMicro":1000000,"usedWeekMicro":250000}}"""
+                else -> "{}"
+            }
+        }
+        val repo = Repository(memory, Gateway(fake))
+        start(Saved(listOf(link), directSeconds = 0), repo)
+        tap("额度")
+        compose.onNode(hasText("手机直查") and hasClickAction()).performClick()
+        screen("direct-cookie")
+        tap("更新 Cookie")
+        val credential = compose.onNodeWithText("控制台 Cookie 请求头")
+        credential.assertTextContains("")
+        credential.performTextInput("session=invalid")
+        tap("验证并保存")
+        compose.waitUntil(8000) { compose.onAllNodesWithText("CodingPass 登录已失效", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(link, memory.saved.connections.single())
+        tap("清空输入")
+        credential.assertTextContains("")
+        credential.performTextInput("Cookie: session=fresh;\nother=1")
+        compose.onNodeWithText("若无法确认是同一账户", substring = true).assertExists()
+        tap("验证并保存")
+        compose.waitUntil(8000) { compose.onAllNodesWithText("75%").fetchSemanticsNodes().isNotEmpty() }
+        val saved = memory.saved.connections.single()
+        assertEquals(source.copy(secret = "session=fresh; other=1"), saved.source)
+        assertEquals("", saved.error)
+        assertEquals("", repo.ui.value.saved.connections.single().source.secret)
+        assertEquals(2, fake.calls.count { it.url.endsWith("/state") })
+        assertTrue(fake.calls.none { it.headers["Cookie"] == source.secret })
+    }
+
+    @Test fun deletingAnUncachedDirectAccountTargetsItsIdAndLeavesTheHubAndNamesakeAlone() {
+        val hub = Examples.data(System.currentTimeMillis()).server!!
+        val first = Source(Service.CODINGPASS, name = "个人", secret = "session=first")
+        val second = first.copy(id = "other", secret = "session=second")
+        val connections = listOf(hub, Connection(first), Connection(second))
+        start(Saved(connections, directSeconds = 0, hubSeconds = 0))
+        tap("额度")
+        compose.onNode(hasText("Hub 同步") and hasClickAction()).performClick()
+        compose.onNodeWithText("删除账户").assertDoesNotExist()
+        compose.onNode(hasText("手机直查") and hasClickAction()).performClick()
+        compose.onAllNodesWithText("更新 Cookie").assertCountEquals(2)
+        compose.onAllNodesWithText("删除账户")[1].performScrollTo().performClick()
+        tap("删除")
+        compose.waitUntil(8000) { repository.ui.value.saved.connections.size == 2 }
+        assertEquals(listOf(hub, Connection(first)), memory.saved.connections)
+    }
+
+    @Test @Config(qualifiers = "zh-rCN-w320dp-h640dp-night-xhdpi")
+    fun settingsCanEditOrDeleteAnOfflineAccountWithoutAReading() {
+        val source = Source(Service.CODINGPASS, name = "出差", secret = "session=expired")
+        val offline = Connection(source, error = "登录已失效")
+        val other = Examples.data(System.currentTimeMillis()).connections.last()
+        val pin = Pin(source.id, "每周")
+        start(Saved(listOf(offline, other), directSeconds = 0, pin = pin, widgetPins = mapOf(7 to pin)))
+        tap("设置")
+        compose.onNodeWithText("更新 Cookie").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithText("控制台 Cookie 请求头").assertExists()
+        compose.onNodeWithContentDescription("返回").performClick()
+        val delete = compose.onAllNodesWithText("删除账户").onFirst()
+        delete.performScrollTo().assertIsDisplayed()
+        screen("direct-settings-dark")
+        delete.performClick()
+        compose.onNodeWithText("「出差」", substring = true).assertExists()
+        tap("取消")
+        assertEquals(listOf(offline, other), memory.saved.connections)
+        delete.performClick()
+        tap("删除")
+        compose.waitUntil(8000) { repository.ui.value.saved.connections.size == 1 }
+        assertEquals(listOf(other), memory.saved.connections)
+        assertEquals(null, memory.saved.pin)
+        assertTrue(memory.saved.widgetPins.isEmpty())
+    }
+
+    @Test fun quotaDeletionIsUnavailableInPrivacyModeAndReturnsToWelcomeAfterLastRemoval() {
+        val only = Examples.data(System.currentTimeMillis()).connections.last()
+        start(Saved(listOf(only), directSeconds = 0, options = MonitorOptions(privacy = true)))
+        tap("额度")
+        compose.onNodeWithText("编辑账户").assertDoesNotExist()
+        compose.onNodeWithText("删除账户").assertDoesNotExist()
+        compose.onNodeWithText("退出隐私模式", substring = true).assertExists()
+        compose.onNodeWithContentDescription("退出隐私模式").performClick()
+        compose.waitUntil(8000) { !repository.ui.value.saved.options.privacy }
+        compose.onNodeWithText("编辑账户").assertExists()
+        tap("删除账户")
+        tap("删除")
+        compose.waitUntil(8000) { compose.onAllNodesWithText("先看离线演示").fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(memory.saved.connections.isEmpty())
     }
 
     @Test fun searchAndConnectTeamPlanWithProject() {

@@ -142,16 +142,25 @@ internal class Repository(
         lock.withLock {
             // A removed or replaced source must not be revived by a late connection check.
             val index = data.connections.indexOfFirst { it.source.id == selected.id }
-            if (data.connections.getOrNull(index)?.source != before) throw Problem("此连接已更改，请重新打开设置")
+            val current = data.connections.getOrNull(index)
+            if (current?.source != before) throw Problem("此连接已更改，请重新打开设置")
             if (selected.service.isHub && data.server != null && index == -1) throw Problem("已有同步服务器，请编辑原连接")
-            // A GLM Team pool is keyed by its organization and project, independent of API key rotation.
-            val sameAccount = before?.copy(name = selected.name) == selected ||
-                (selected.service == Service.GLM_TEAM && before?.sameDestination(selected) == true) ||
+            val sameAccount = when {
+                before == null || !before.sameDestination(selected) -> false
+                selected.service == Service.CODINGPASS -> {
+                    val key = current?.snapshot?.accounts?.singleOrNull()?.profileKey
+                    if (key.isNullOrBlank()) before.secret == selected.secret
+                    else key == snapshot.accounts.singleOrNull()?.profileKey
+                }
+                before.copy(name = selected.name) == selected -> true
+                // A GLM Team pool is keyed by its organization and project, independent of API key rotation.
+                selected.service == Service.GLM_TEAM -> true
                 // Different users may belong to the same ChatGPT workspace.
-                (selected.codexOAuth && selected.accountId.isNotBlank() && selected.oauthUserId.isNotBlank() &&
-                    before?.oauthUserId == selected.oauthUserId && before.sameDestination(selected))
-            val old = data.connections.getOrNull(index).takeIf { sameAccount }
-            val connection = Connection(selected, snapshot).withRecordsFrom(old)
+                selected.codexOAuth -> selected.accountId.isNotBlank() && selected.oauthUserId.isNotBlank() &&
+                    before.oauthUserId == selected.oauthUserId
+                else -> false
+            }
+            val connection = Connection(selected, snapshot).withRecordsFrom(current.takeIf { sameAccount })
             val list = data.connections.toMutableList()
             if (index < 0) list.add(connection) else list[index] = connection
             val next = if (sameAccount) data else data.withoutPins(selected.id)

@@ -79,7 +79,8 @@ internal fun BriefQuota(read: Reading, item: Window?, now: Long) {
 
 @Composable
 internal fun Quotas(data: Saved, now: Long, demo: Boolean, pin: (Pin?) -> Unit,
-                    add: () -> Unit, settings: () -> Unit, widgets: () -> Unit, update: ChangeOptions? = null) {
+                    add: () -> Unit, settings: () -> Unit, widgets: () -> Unit, update: ChangeOptions? = null,
+                    directActions: @Composable (Source) -> Unit = {}) {
     var filter by rememberSaveable { mutableIntStateOf(0) }
     var panelOpen by rememberSaveable { mutableStateOf(false) }
     var sorting by remember { mutableStateOf(false) }
@@ -91,6 +92,8 @@ internal fun Quotas(data: Saved, now: Long, demo: Boolean, pin: (Pin?) -> Unit,
     val readings = data.readings
     val entries = readings.filter { when (filter) { 1 -> it.fromHub; 2 -> !it.fromHub; else -> true } }
     val groups = data.accountGroups(now, entries, filter == 0 && options.mergeAccounts, options.order)
+    val missing = data.connections.filter { filter != 1 && !it.source.service.isHub && it.snapshot?.accounts.isNullOrEmpty() }
+    val canManage = !demo && !data.options.privacy
     if (sorting) DetailSheet("额度显示", { sorting = false }) {
         CardBody {
             Caption("排序方式")
@@ -112,14 +115,17 @@ internal fun Quotas(data: Saved, now: Long, demo: Boolean, pin: (Pin?) -> Unit,
         item(span = { GridItemSpan(maxLineSpan) }) {
             Segments(listOf("全部", "Hub 同步", "手机直查"), filter, Modifier.fillMaxWidth()) { filter = it }
         }
-        if (entries.isEmpty()) {
+        if (!demo && data.options.privacy && (missing.isNotEmpty() || entries.any { !it.fromHub })) {
+            item(span = { GridItemSpan(maxLineSpan) }) { AccountPrivacyNotice() }
+        }
+        if (entries.isEmpty() && missing.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 val fromHub = filter == 1
                 Empty(if (fromHub) R.drawable.ic_cloud else R.drawable.ic_wallet, "暂无账户额度",
                     if (fromHub) "请先连接 Hub，并在电脑端启用账户的额度检测和同步。" else "添加账户，即可通过原项目使用的接口直接查询额度。",
                     if (demo) null else if (fromHub) "查看设置" else "添加直查账户", if (fromHub) settings else add)
             }
-        } else {
+        } else if (entries.isNotEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Row(Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically) {
@@ -145,16 +151,24 @@ internal fun Quotas(data: Saved, now: Long, demo: Boolean, pin: (Pin?) -> Unit,
                 AvailabilityPanel(groups, now)
             }
         } else items(groups) { group ->
-            AccountCard(group, now, data.pin, if (demo) null else pin)
+            AccountCard(group, now, data.pin, if (demo) null else pin, if (canManage) directActions else null)
         }
-        if (entries.isNotEmpty() && !demo) {
+        items(missing) { connection ->
+            CardBody {
+                Text(connection.source.title, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Caption(connection.error.ifBlank { "暂无额度数据" })
+                if (canManage) directActions(connection.source)
+            }
+        }
+        if ((entries.isNotEmpty() || missing.isNotEmpty()) && !demo) {
             item(span = { GridItemSpan(maxLineSpan) }) { Secondary("添加直查账户", icon = R.drawable.ic_plus, onClick = add) }
         }
     }
 }
 
 @Composable
-private fun AccountCard(group: AccountGroup, now: Long, selected: Pin?, onPin: ((Pin?) -> Unit)?) {
+private fun AccountCard(group: AccountGroup, now: Long, selected: Pin?, onPin: ((Pin?) -> Unit)?,
+                        directActions: (@Composable (Source) -> Unit)?) {
     var source by remember(group.readings.map { it.account.id }) { mutableStateOf<String?>(null) }
     val read = group.readings.find { it.account.id == source } ?: group.primary
     val account = read.account
@@ -238,6 +252,7 @@ private fun AccountCard(group: AccountGroup, now: Long, selected: Pin?, onPin: (
             } else Spacer(Modifier.weight(1f))
             QuotaLogButton(read, now)
         }
+        if (!read.fromHub) directActions?.invoke(read.connection.source)
     }
 }
 

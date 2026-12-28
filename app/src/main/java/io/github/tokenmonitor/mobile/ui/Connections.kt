@@ -15,6 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -64,12 +66,36 @@ internal fun ServicePicker(close: () -> Unit, select: (Service) -> Unit) {
 }
 
 @Composable
-internal fun Confirm(title: String, description: String, button: String, cancel: () -> Unit, accept: () -> Unit) {
-    AlertDialog(onDismissRequest = cancel, containerColor = colors.surface,
+internal fun Confirm(title: String, description: String, button: String, cancel: () -> Unit,
+                     waiting: Boolean = false, accept: () -> Unit) {
+    AlertDialog(onDismissRequest = { if (!waiting) cancel() }, containerColor = colors.surface,
         title = { Text(title, fontSize = 19.sp, fontWeight = FontWeight.Bold) },
         text = { Text(description, lineHeight = 22.sp) },
-        confirmButton = { TextButton(onClick = accept) { Text(button, color = colors.error) } },
-        dismissButton = { TextButton(onClick = cancel) { Text("取消") } })
+        confirmButton = { TextButton(onClick = accept, enabled = !waiting) { Text(button, color = colors.error) } },
+        dismissButton = { TextButton(onClick = cancel, enabled = !waiting) { Text("取消") } })
+}
+
+@Composable
+internal fun DirectAccountActions(source: Source, edit: () -> Unit, remove: () -> Unit) {
+    val action = if (source.service == Service.CODINGPASS) "更新 Cookie" else "编辑账户"
+    HorizontalDivider(Modifier.padding(top = 10.dp), color = colors.outlineVariant)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        TextButton(edit, Modifier.weight(1f).semantics { contentDescription = "${source.title}，$action" }) {
+            Glyph(R.drawable.ic_key, size = 16.dp, tint = colors.primary)
+            Spacer(Modifier.width(5.dp))
+            Text(action, fontSize = 13.sp)
+        }
+        TextButton(remove, Modifier.weight(1f).semantics { contentDescription = "${source.title}，删除账户" }) {
+            Glyph(R.drawable.ic_trash, size = 16.dp, tint = colors.error)
+            Spacer(Modifier.width(5.dp))
+            Text("删除账户", color = colors.error, fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
+internal fun AccountPrivacyNotice() {
+    Notice("点右上角盾牌退出隐私模式，即可编辑或删除已有账户。")
 }
 
 @Composable
@@ -140,7 +166,7 @@ private fun Service.destination(international: Boolean) = when (this) {
 @Composable
 internal fun ConnectionEditor(
     initial: Source, editing: Boolean, session: EditorSession, authorize: (Source) -> Unit,
-    close: () -> Unit, remove: suspend () -> Unit, save: suspend (Source) -> Unit,
+    close: () -> Unit, remove: () -> Unit, save: suspend (Source) -> Unit,
 ) {
     val activity = LocalActivity.current
     DisposableEffect(activity) {
@@ -159,7 +185,6 @@ internal fun ConnectionEditor(
     val keepOAuth = oauth && editing && initial.codexOAuth
     var waiting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    var confirming by remember { mutableStateOf(false) }
     val scroll = rememberScrollState()
     BackHandler(onBack = close)
     fun submit(action: suspend () -> Unit) {
@@ -221,10 +246,13 @@ internal fun ConnectionEditor(
             }
             @Composable
             fun field(label: String, value: String, hint: String = "", type: KeyboardType = KeyboardType.Text, change: (String) -> Unit) {
+                val cookie = service == Service.CODINGPASS && type == KeyboardType.Password
                 OutlinedTextField(value, change, Modifier.fillMaxWidth(), label = { Text(label) },
                     placeholder = if (hint.isBlank()) null else { { Text(hint, fontSize = 13.sp) } },
-                    enabled = !waiting, singleLine = !(service == Service.CODINGPASS && type == KeyboardType.Password),
-                    maxLines = if (service == Service.CODINGPASS && type == KeyboardType.Password) 3 else 1, shape = panel,
+                    trailingIcon = if (!cookie || value.isEmpty()) null else { {
+                        TextButton(onClick = { change("") }, enabled = !waiting) { Text("清空输入", fontSize = 12.sp) }
+                    } },
+                    enabled = !waiting, singleLine = !cookie, maxLines = if (cookie) 3 else 1, shape = panel,
                     visualTransformation = if (type == KeyboardType.Password) PasswordVisualTransformation() else VisualTransformation.None,
                     keyboardOptions = KeyboardOptions(keyboardType = type, autoCorrectEnabled = false))
             }
@@ -248,10 +276,17 @@ internal fun ConnectionEditor(
                 }
             }
             if (!form.publicStats && !oauth) {
+                if (editing && service == Service.CODINGPASS) {
+                    Caption("原 Cookie 不会显示，留空则沿用。粘贴新 Cookie 后点「验证并保存」，验证失败不会覆盖原连接。")
+                }
                 field(service.credentialLabel(), form.secret,
                     if (editing && !initial.publicStats && !initial.codexOAuth) "留空沿用原凭据" else if (service == Service.CODINGPASS)
                         "名称=值; 名称=值" else "仅填写密钥，不含引号", KeyboardType.Password) {
                     form = form.copy(secret = it.take(16385))
+                    error = ""
+                }
+                if (editing && service == Service.CODINGPASS && form.secret.isNotBlank()) {
+                    Caption("若无法确认是同一账户，保存后会重置每日记录、固定项和余额提醒。旧版连接可先用原 Cookie 刷新一次。")
                 }
             }
             val accountField = when (service) {
@@ -286,9 +321,10 @@ internal fun ConnectionEditor(
             Text(if (form.publicStats) "只读公开数据，连接后可在设置中移除。" else
                 "仅连接你信任的服务。凭据由 Android Keystore 加密保护，保存在当前手机上。",
                 color = colors.onSurfaceVariant, fontSize = 12.sp, lineHeight = 19.sp)
-            if (editing) TextButton(onClick = { confirming = true }, enabled = !waiting, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            if (editing) TextButton(onClick = remove, enabled = !waiting, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                 Glyph(R.drawable.ic_trash, size = 17.dp, tint = colors.error)
-                Text(" 移除连接", color = colors.error)
+                Spacer(Modifier.width(5.dp))
+                Text(if (service.isHub) "移除连接" else "删除直查账户", color = colors.error)
             }
         }
         val issue = error.ifBlank { session.error }
@@ -307,6 +343,4 @@ internal fun ConnectionEditor(
             } else submit { save(form.copy(mapping = form.mapping.copy(divisor = divisor.toDoubleOrNull() ?: 0.0))) }
         }
     }
-    if (confirming) Confirm("移除此连接？", "会删除本机保存的密钥、缓存和每日额度记录，服务器与其他设备不受影响。",
-        "移除", { confirming = false }) { confirming = false; submit(remove) }
 }

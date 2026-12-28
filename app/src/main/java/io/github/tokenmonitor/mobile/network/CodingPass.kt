@@ -28,20 +28,22 @@ internal object CodingPass {
         return parts.joinToString("; ").also { if (it.length > 16384) throw Problem(message) }
     }
 
-    suspend fun query(http: Transport, cookie: String, verify: Boolean): Quota = coroutineScope {
+    suspend fun query(http: Transport, cookie: String, previousKey: String?): Quota = coroutineScope {
         val headers = mapOf("Cookie" to cookie, "Origin" to ORIGIN, "Referer" to "$ORIGIN/app")
-        if (verify) {
+        // Saves always verify the submitted Cookie. Older caches acquire a key on their first refresh.
+        val profileKey = previousKey?.takeIf { it.isNotBlank() } ?: run {
             val state = http.get("$ORIGIN/api/auth/state", headers) { parse<JsonObject>(it) }
             val userId = state["userId"] as? JsonPrimitive
             if (userId?.isString != true || userId.content.isBlank())
                 throw Problem("CodingPass 登录已失效，请更新控制台 Cookie", 401)
+            hubKey("codingpass", userId.content)
         }
         val wallet = async {
             optional { withTimeoutOrNull(8_000) { http.post("$ORIGIN/api/app/wallet", "{}", headers).unwrap() } }
         }
         val usage = http.post("$ORIGIN/api/app/usage", """{"json":{}}""", headers).unwrap()
             ?: throw Problem("CodingPass 未返回套餐数据")
-        read(usage, wallet.await())
+        read(usage, wallet.await()).copy(profileKey = profileKey)
     }
 
     private fun JsonObject.unwrap() = if (containsKey("json")) child("json") else this

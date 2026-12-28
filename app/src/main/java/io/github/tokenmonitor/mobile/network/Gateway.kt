@@ -44,7 +44,7 @@ internal class Gateway(
         val instant = now()
         if (selected.service.isHub) return Hub.fetch(transport, selected, previous?.hub, instant)
 
-        val result = Direct(transport, selected, instant).query(verify = previous == null)
+        val result = Direct(transport, selected, instant).query(previous)
         val account = Account(
             id = selected.id,
             provider = selected.service.provider,
@@ -75,14 +75,15 @@ private class Direct(
         return body
     }
 
-    suspend fun query(verify: Boolean): Quota = when (source.service) {
+    suspend fun query(previous: Snapshot?): Quota = when (source.service) {
         Service.HUB -> error("Hub is handled by the aggregate reader")
         Service.CODEX -> {
             val usage = request("https://chatgpt.com/backend-api/wham/usage",
                 if (source.accountId.isBlank()) bearer else bearer + ("ChatGPT-Account-Id" to source.accountId))
             Plans.codex(usage).copy(profileKey = source.codexProfileKey(usage))
         }
-        Service.CODINGPASS -> CodingPass.query(transport, source.secret, verify)
+        Service.CODINGPASS -> CodingPass.query(transport, source.secret,
+            previous?.accounts?.singleOrNull { it.id == source.id && it.provider == source.service.provider }?.profileKey)
         Service.CLAUDE -> Plans.claude(request("https://api.anthropic.com/api/oauth/usage?cedar_ember=1",
             bearer + ("anthropic-beta" to "oauth-2025-04-20")), now)
         Service.COPILOT -> Plans.copilot(request("https://api.github.com/copilot_internal/user", mapOf(

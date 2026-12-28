@@ -83,6 +83,7 @@ private fun MonitorContent(repo: Repository, route: Launch, state: MonitorState,
     var widgets by rememberSaveable { mutableStateOf(false) }
     var widgetId by rememberSaveable { mutableIntStateOf(0) }
     var confirmReset by remember { mutableStateOf(false) }
+    var removeTarget by remember { mutableStateOf<Source?>(null) }
     var showUpdates by rememberSaveable { mutableStateOf(false) }
     fun openUpdates() {
         showUpdates = true
@@ -227,6 +228,7 @@ private fun MonitorContent(repo: Repository, route: Launch, state: MonitorState,
     }
     val noSource = data.connections.isEmpty()
     val editor = draft
+    val editing = editor != null && state.saved.connections.any { it.source.id == editor.id }
     if (!state.locked) {
         AutomaticUpdates(updates, state.saved.connections.isNotEmpty())
         if (showUpdates && !demo) UpdateSheet(updates) { showUpdates = false }
@@ -237,6 +239,9 @@ private fun MonitorContent(repo: Repository, route: Launch, state: MonitorState,
         return
     }
     val fullScreen = noSource || editor != null || widgets || state.locked || feature != null
+    val directActions: @Composable (Source) -> Unit = { source ->
+        DirectAccountActions(source, edit = { draft = source }, remove = { removeTarget = source })
+    }
     val appearance: @Composable () -> Unit = {
         AppearanceCard(data.appearance,
             onTheme = { theme -> runAction { repo.updateAppearance { it.copy(theme = theme) } } },
@@ -271,17 +276,10 @@ private fun MonitorContent(repo: Repository, route: Launch, state: MonitorState,
                                 Primary("重试") { runAction { repo.retryLoad() } }
                                 TextButton(onClick = { confirmReset = true }) { Text("清除本机数据", color = colors.error) }
                             }
-                            editor != null -> ConnectionEditor(editor,
-                                editing = state.saved.connections.any { it.source.id == editor.id },
+                            editor != null -> ConnectionEditor(editor, editing = editing,
                                 session = session, authorize = { session.authorize(repo, it) },
                                 close = { session.cancel(); draft = null },
-                                remove = {
-                                    repo.remove(editor.id)
-                                    session.cancel()
-                                    draft = null
-                                    if (repo.ui.value.saved.connections.isEmpty()) page = Page.HOME
-                                    message("已移除本机连接")
-                                },
+                                remove = { removeTarget = editor },
                                 save = { input ->
                                     repo.connect(input)
                                     session.cancel()
@@ -289,7 +287,8 @@ private fun MonitorContent(repo: Repository, route: Launch, state: MonitorState,
                                     widgets = false
                                     now = System.currentTimeMillis()
                                     page = if (input.service.isHub) Page.HOME else Page.QUOTA
-                                    message("连接成功，已保存到本机")
+                                    val newCookie = editing && input.service == Service.CODINGPASS && input.secret.isNotBlank()
+                                    message(if (newCookie) "Cookie 已更新，额度已刷新" else "连接成功，已保存到本机")
                                 })
                             noSource -> Welcome(::addHub, { choose = true }, { widgets = false; demoRequested = true }, appearance, ::openUpdates)
                             feature != null -> FeatureScreen(requireNotNull(feature), data, now, demo, state.alertWarning,
@@ -322,13 +321,14 @@ private fun MonitorContent(repo: Repository, route: Launch, state: MonitorState,
                                     ::addHub, { detailTab = it }, { detailPeriod = "today" })
                             }
                             page == Page.QUOTA -> Quotas(data, now, demo, ::pin, { choose = true },
-                                { page = Page.SETTINGS }, ::manageWidgets, ::update)
+                                { page = Page.SETTINGS }, ::manageWidgets, ::update, directActions)
                             else -> Settings(data, now, demo, state.busy, ::addHub,
                                 { draft = it }, { choose = true }, ::refresh,
                                 { value -> runAction { repo.schedule(value); message("刷新设置已保存") } },
                                 { hub, seconds -> runAction { repo.foregroundInterval(hub, seconds); message("刷新设置已保存") } },
                                 { monitor = true }, ::manageWidgets, ::exitDemo, appearance,
                                 options = { OptionsCard(data, { feature = it }, ::privacy) },
+                                directActions = directActions,
                                 updateRow = { UpdateRow(updates, demo, ::openUpdates) })
                         }
                     }
@@ -339,6 +339,29 @@ private fun MonitorContent(repo: Repository, route: Launch, state: MonitorState,
     if (choose) ServicePicker({ choose = false }) {
         choose = false
         draft = Source(it)
+    }
+    removeTarget?.let { target ->
+        var removing by remember(target) { mutableStateOf(false) }
+        val hub = target.service.isHub
+        val name = if (!hub && target.name.isNotBlank()) "${target.service.title}「${target.name}」" else "「${target.title}」"
+        Confirm(if (hub) "移除此连接？" else "删除直查账户？",
+            "将清除${name}在本机的凭据、缓存、每日额度记录、固定项和余额提醒。服务器及其他设备不受影响。",
+            if (removing) "处理中…" else if (hub) "移除" else "删除", { removeTarget = null }, waiting = removing) {
+            removing = true
+            runAction {
+                try {
+                    repo.remove(target.id)
+                    if (draft?.id == target.id) {
+                        session.cancel()
+                        draft = null
+                    }
+                    if (repo.ui.value.saved.connections.isEmpty()) page = Page.HOME
+                    message(if (hub) "已移除本机连接" else "已删除直查账户")
+                } finally {
+                    removeTarget = null
+                }
+            }
+        }
     }
     if (confirmReset) Confirm("清除本机数据？", "会删除已保存的账号、密钥和缓存，不影响服务器上的数据。",
         "清除", { confirmReset = false }) {

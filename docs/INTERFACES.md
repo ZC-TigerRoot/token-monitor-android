@@ -117,6 +117,8 @@ OAuth 连接在即将过期时续期，或收到用量接口 401 后尝试一次
 
 适配自本机安装的 ZC-TigerRoot [CodingPass 0.1.0 插件](https://github.com/Javis603/token-monitor-plugins/tree/main/plugins/codingpass)。手机端直接使用 Kotlin 请求固定站点，凭据不从电脑导入。保存前通过 GET 检查 `userId`。随后对 usage 发送 `{"json":{}}`，对 wallet 发送 `{}`，两项均为 POST，使用 Cookie、Origin 和 Referer，不附加 Bearer。
 
+验证成功后，仅在本机加密缓存中保留 `userId` 的摘要。旧版缓存首次刷新时也会核对登录状态。后续常规刷新沿用该摘要。更换 Cookie 时重新验证，只有摘要一致才沿用原连接的每日记录、固定项和余额提醒。该摘要不进入界面、组件或 Hub 插件账户匹配。验证失败不会覆盖原连接，删除连接无需网络请求。
+
 兼容 oRPC 包装及普通对象。优先读取 `live.global` 的实时计数与 `quota` 的套餐上限，按美元微单位换算。未开始的 5 小时窗口不显示重置时间，月额度可回退到 `monthEnd`。钱包按 `rateBps` 换算，钱包失败不丢弃有效套餐窗口。控制台接口非公开，可能随站点调整变化。Hub 里的 `plugin:codingpass:plan` 也会被识别为 CodingPass。
 
 ## 安全与边界

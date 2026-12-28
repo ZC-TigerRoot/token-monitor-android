@@ -37,6 +37,7 @@ internal fun Settings(
     widgets: () -> Unit, exit: () -> Unit,
     appearance: @Composable () -> Unit,
     options: @Composable () -> Unit,
+    directActions: @Composable (Source) -> Unit,
     updateRow: @Composable () -> Unit,
 ) {
     var frequency by remember { mutableStateOf<Frequency?>(null) }
@@ -60,7 +61,8 @@ internal fun Settings(
         } else SourceItem(server, now, demo || data.options.privacy, busy, refresh, edit)
         Section("手机直查")
         val direct = data.connections.filterNot { it.source.service.isHub }
-        direct.forEach { SourceItem(it, now, demo || data.options.privacy, busy, refresh, edit) }
+        if (!demo && data.options.privacy && direct.isNotEmpty()) AccountPrivacyNotice()
+        direct.forEach { SourceItem(it, now, demo || data.options.privacy, busy, refresh, edit, directActions) }
         if (!demo) Secondary("添加直查账户", icon = R.drawable.ic_plus, onClick = add)
     }, second = {
         Section("刷新与桌面")
@@ -139,8 +141,9 @@ internal fun Settings(
 }
 
 @Composable
-private fun SourceItem(connection: Connection, now: Long, demo: Boolean, busy: Set<String>,
-                       refresh: (String?) -> Unit, edit: (Source) -> Unit) {
+private fun SourceItem(connection: Connection, now: Long, readOnly: Boolean, busy: Set<String>,
+                       refresh: (String?) -> Unit, edit: (Source) -> Unit,
+                       directActions: @Composable (Source) -> Unit = {}) {
     val source = connection.source
     val desc = listOfNotNull(
         source.url.toHttpUrlOrNull()?.host,
@@ -152,7 +155,7 @@ private fun SourceItem(connection: Connection, now: Long, demo: Boolean, busy: S
             else -> null
         },
     )
-    CardBody(modifier = Modifier.clip(shape).clickable(enabled = !demo) { edit(source) }, padding = 15.dp) {
+    CardBody(modifier = Modifier.clip(shape).clickable(enabled = !readOnly) { edit(source) }, padding = 15.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Logo(source.service.provider, 39.dp)
             Spacer(Modifier.width(12.dp))
@@ -162,10 +165,11 @@ private fun SourceItem(connection: Connection, now: Long, demo: Boolean, busy: S
                     color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(if (source.id in busy) "正在刷新…" else connection.snapshot?.let {
                     (if (connection.error.isBlank()) "更新于 " else "缓存于 ") + it.fetchedAt.clock(now)
-                } ?: "等待刷新", color = if (connection.error.isBlank()) colors.primary else colors.error,
+                } ?: if (connection.error.isBlank()) "等待刷新" else "刷新失败",
+                    color = if (connection.error.isBlank()) colors.primary else colors.error,
                     fontSize = 12.sp, lineHeight = 17.sp)
             }
-            if (!demo) {
+            if (!readOnly) {
                 GlyphButton(R.drawable.ic_refresh, "刷新${source.title}", busy.isEmpty(), tint = colors.primary) { refresh(source.id) }
                 Glyph(R.drawable.ic_arrow, "编辑${source.title}", 16.dp)
             }
@@ -173,6 +177,7 @@ private fun SourceItem(connection: Connection, now: Long, demo: Boolean, busy: S
         if (connection.error.isNotBlank()) Text(connection.error, fontSize = 13.sp, lineHeight = 18.sp,
             color = colors.error, modifier = Modifier.padding(top = 10.dp))
         if (source.allowPrivateHttp) Text("此连接使用内网明文 HTTP", color = colors.error, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+        if (!readOnly && !source.service.isHub) directActions(source)
     }
 }
 

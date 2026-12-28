@@ -1,20 +1,20 @@
 # Token Monitor 安卓版使用说明
 
-从 2.0.0 升级的用户可直接查看[应用更新](#应用更新)。通知、额度预测、预算、隐私模式和月报导出见[第 8 节](#8-监控预算和报告)。
+从 2.1.0 升级的用户可直接查看[更新凭据或删除直查账户](#更新凭据或删除直查账户)。通知、额度预测、预算、隐私模式和月报导出见[第 8 节](#8-监控预算和报告)。
 
 ## 1. 安装并预览
 
-- Android 8.0 及以上设备可安装 [2.1.0 通用版 APK](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.1.0/TokenMonitor-2.1.0.apk)。小米、Redmi 和 POCO 手机也建议先使用通用版。无需 Google Play 服务。
-- **已装 1.1.x 至 2.0.0 正式版可直接覆盖安装 2.1.0，无需卸载。** 两款安装包的包名和签名相同，选装其一。若已使用小米专属卡片，请安装 [2.1.0 小米实验版 APK](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.1.0/TokenMonitor-2.1.0-xiaomi-experimental.apk)，以保留专属卡片。调试版的连接和桌面组件与正式版分开保存。
+- Android 8.0 及以上设备可安装 [2.1.1 通用版 APK](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.1.1/TokenMonitor-2.1.1.apk)。小米、Redmi 和 POCO 手机也建议先使用通用版。无需 Google Play 服务。
+- **已装 1.1.x 至 2.1.0 正式版可直接覆盖安装 2.1.1，无需卸载。** 两款安装包的包名和签名相同，选装其一。若已使用小米专属卡片，请安装 [2.1.1 小米实验版 APK](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.1.1/TokenMonitor-2.1.1-xiaomi-experimental.apk)，以保留专属卡片。调试版的连接和桌面组件与正式版分开保存。
 - **已装 1.0.0 时请保留旧版。** 从 1.1.0 起使用新包名和签名，桌面名称为「Token Monitor Android」。可与旧版并存，需要重新连接 Hub、授权账户并添加新版小组件。旧版的凭据、历史和桌面设置不会自动迁移。
 - 第一次打开时，可以选择 **先看离线演示**。演示使用虚构数据，不访问服务器，也不会把示例数据写进桌面组件。
 - 点击右上角 **退出演示**，随后按需要连接同步服务器、添加直查账户，或者两个都用。
 
-安装前可核对 [SHA256SUMS.txt](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.1.0/SHA256SUMS.txt) 和[正式签名证书摘要](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.1.0/CERTIFICATE.txt)。更新同一正式包时需沿用原签名。卸载会清除本机凭据、缓存、组件设置和本机额度记录。
+安装前可核对 [SHA256SUMS.txt](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.1.1/SHA256SUMS.txt) 和[正式签名证书摘要](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.1.1/CERTIFICATE.txt)。更新同一正式包时需沿用原签名。卸载会清除本机凭据、缓存、组件设置和本机额度记录。
 
 ### 应用更新
 
-2.1.0 起支持应用内更新。使用旧版时，请先从[发布页](https://github.com/ZC-TigerRoot/token-monitor-android/releases/latest)手动安装一次，并按上面的说明选择对应版本。
+2.1.0 起支持应用内更新。使用 2.0.0 或更早版本时，请先从[发布页](https://github.com/ZC-TigerRoot/token-monitor-android/releases/latest)手动安装一次，并按上面的说明选择对应版本。
 
 1. 已连接账户或 Hub 的正式版默认每天检查一次 GitHub。发现新版本时，点 **概览 → 查看更新**。选择「稍后」后，仍可在 **设置 → 关于 → 应用更新** 里查看。未连接时可从欢迎页点 **检查更新**。离线演示不检查更新。
 2. 默认在非计费网络下自动下载。使用移动数据时可以点 **下载**，将消耗当前网络流量。更新面板中可单独关闭自动下载，关闭自动检查后仅手动更新。系统省电策略可能推迟后台任务。
@@ -111,6 +111,19 @@
 
 Cookie 代表本人登录状态，权限可能很高。只在自己信任的设备上使用，仅向 CodingPass 专用输入框填写该站点的 Cookie。不要发送给他人，也不要输入整个配置文件、登录密码、验证码或刷新令牌。同一服务可添加多个账户，建议分别取名。
 
+### 更新凭据或删除直查账户
+
+打开 **额度 → 手机直查** 或 **设置 → 手机直查**，找到要管理的账户。若开启了隐私模式，先点右上角盾牌退出。
+
+- **更新 Cookie** 适用于 CodingPass。将新 Cookie 粘贴到 **控制台 Cookie 请求头**，点 **验证并保存**。旧 Cookie 不会回显，留空会沿用原值。验证失败时原连接不变。其他服务可点 **编辑账户** 更新凭据。
+- **删除账户** 会先显示账户名称供核对。确认后会清除该连接在本机的凭据、缓存、每日记录、固定项和余额提醒。即使登录失效或手机离线也可以删除。Hub 同步的账户和服务商账户不受影响。
+
+更新 Cookie 时，应用会核对是否为同一 CodingPass 账户。核对成功后保留每日记录、固定项和余额提醒。**升级到 2.1.1 后，建议先用原 Cookie 成功刷新一次。** 如果更换了账户，或旧版连接缺少可核对的标识，更换 Cookie 后这些数据会重置。
+
+<img src="docs/images/direct-cookie.png" width="280" alt="CodingPass 直查账户登录失效后，仍可从卡片底部更新 Cookie 或删除账户。图中为测试数据。">
+
+旧版如果看不到操作按钮，可在 **设置 → 手机直查** 点账户名称，重新填写凭据或在页面下方点 **移除连接**。
+
 **直查接口的能力取决于服务商。** 余额接口不一定提供每日 Token。对只支持电脑本地会话、浏览器或桌面凭据的服务，可在电脑端开启额度检测和同步，由手机从 Hub 读取结果。
 
 ## 4. 读懂额度与缓存
@@ -186,7 +199,7 @@ Cookie 代表本人登录状态，权限可能很高。只在自己信任的设�
 | 429 | 降低刷新频率，稍后再试 |
 | 能看 Token，额度为空 | 确认电脑端已启用对应服务的额度检测和同步。也可另加手机直查账户 |
 | 能看额度，没有 Token 趋势 | 直查模式下需要另接 Hub。检查电脑是否采集和上传历史数据 |
-| 需要更换或移除连接 | 在 **设置** 点对应连接。更换地址或凭据需重新提交密钥。移除只会删除本机对应配置、缓存、每日记录及固定关系 |
+| 需要更换或移除连接 | 在 **设置** 点对应连接。直查账户也可以在 **额度 → 手机直查** 中[更新凭据或删除](#更新凭据或删除直查账户)。移除只影响本机 |
 
 设备迁移和重装后需重新配置或授权。应用不导出已保存密钥，也没有云端凭据找回功能。
 

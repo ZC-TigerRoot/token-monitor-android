@@ -1,8 +1,11 @@
 package io.github.tokenmonitor.mobile
 
+import io.github.tokenmonitor.mobile.data.Repository
 import io.github.tokenmonitor.mobile.model.*
 import io.github.tokenmonitor.mobile.network.*
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -86,5 +89,59 @@ class CodingPassTest {
         assertEquals(401, (problem as Problem).status)
         assertEquals(1, fake.calls.size)
         assertFalse(problem.explain().contains("abc"))
+    }
+
+    @Test fun cookieRotationPreservesHistoryAndPinsOnlyForTheSameVerifiedUser() = runBlocking {
+        val transport = Fixtures { call ->
+            when {
+                call.url.endsWith("/state") && call.headers["Cookie"] == "session=other" -> """{"userId":"different"}"""
+                call.url.endsWith("/state") -> """{"userId":"synthetic-member"}"""
+                call.url.endsWith("/usage") -> usage
+                else -> "{}"
+            }
+        }
+        var time = java.time.Instant.parse("2026-12-24T00:00:00Z").toEpochMilli()
+        val api = Gateway(transport) { time }
+        val memory = InMemory()
+        val repo = Repository(memory, api)
+        repo.connect(source)
+        val pin = Pin(source.id, "每周")
+        repo.pin(pin)
+        repo.pinWidget(3, pin, setOf(3))
+        repo.refresh()
+        assertEquals(1, transport.calls.count { it.url.endsWith("/state") })
+        assertFalse(Json.encodeToString(memory.saved).contains("synthetic-member"))
+        time += 86_400_000L
+        val restored = Repository(memory, api)
+        restored.load()
+        val draft = restored.ui.value.saved.connections.single().source
+        restored.connect(draft.copy(secret = "session=renewed"))
+        assertEquals(2, memory.saved.connections.single().records.getValue(source.id).size)
+        assertEquals(pin, memory.saved.pin)
+        assertEquals(pin, memory.saved.widgetPins[3])
+        assertNull(restored.ui.value.saved.readings.single().account.profileKey)
+        restored.connect(draft.copy(secret = "session=other"))
+        assertEquals(1, memory.saved.connections.single().records.getValue(source.id).size)
+        assertNull(memory.saved.pin)
+        assertTrue(memory.saved.widgetPins.isEmpty())
+    }
+
+    @Test fun oldCachesNeedOneVerifiedRefreshBeforeACookieChangeCanKeepPins() = runBlocking {
+        val connection = Connection(source.normalized(), Snapshot(1, accounts = listOf(
+            Account(source.id, "codingpass", "CodingPass", windows = listOf(Window("每周", 75.0)))
+        )))
+        val pin = Pin(source.id, "每周")
+        for (refresh in listOf(false, true)) {
+            val transport = Fixtures { call -> when {
+                call.url.endsWith("/state") -> """{"userId":"member"}"""
+                call.url.endsWith("/usage") -> usage
+                else -> "{}"
+            } }
+            val memory = InMemory(Saved(listOf(connection), pin = pin))
+            val repo = Repository(memory, Gateway(transport))
+            if (refresh) repo.refresh()
+            repo.connect(connection.source.redacted().copy(secret = "session=new"))
+            assertEquals(if (refresh) pin else null, memory.saved.pin)
+        }
     }
 }

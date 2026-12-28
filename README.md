@@ -2,13 +2,13 @@
 
 [Token Monitor](https://github.com/Javis603/token-monitor) 的独立安卓客户端，支持 Android 8.0（API 26）及以上。使用 Kotlin、Jetpack Compose、WorkManager 和 Android AppWidget 编写。手机可连接原有 Hub、直接查询服务商额度，也可同时启用两种数据源。无需修改电脑端或部署额外中转服务。
 
-**[下载通用版 APK · 2.1.0](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.1.0/TokenMonitor-2.1.0.apk)**　·　[小米实验版 APK · 2.1.0](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.1.0/TokenMonitor-2.1.0-xiaomi-experimental.apk)　·　[版本说明和全部附件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/tag/v2.1.0)　·　[SHA-256 校验文件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.1.0/SHA256SUMS.txt)
+**[下载通用版 APK · 2.1.1](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.1.1/TokenMonitor-2.1.1.apk)**　·　[小米实验版 APK · 2.1.1](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.1.1/TokenMonitor-2.1.1-xiaomi-experimental.apk)　·　[版本说明和全部附件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/tag/v2.1.1)　·　[SHA-256 校验文件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.1.1/SHA256SUMS.txt)
 
-**已安装 1.1.x 至 2.0.0 正式版的用户，请手动下载对应的 2.1.0 安装包，直接覆盖升级，无需卸载。** 从 2.1.0 起，应用可从 GitHub 自动检查和下载新版本。更新偏好在 **设置 → 关于 → 应用更新** 中调整。
+**已安装 2.1.0 正式版的用户，可在「设置 → 关于 → 应用更新」检查并安装 2.1.1。** 使用 1.1.x 至 2.0.0 正式版时，请手动下载对应的安装包覆盖升级，无需卸载。
 
 两款安装包选装其一。大多数用户可选通用版，包括小米、Redmi 和 POCO 用户。若已使用小米专属卡片，请继续安装小米实验版。两款均可在 **设置 → 桌面小组件** 添加安卓原生 2×2 和 4×2 卡片。尚未在澎湃 OS 真机验证。
 
-1.0.0 和调试版与 2.1.0 正式版使用不同的包名。可保留旧版，在「Token Monitor Android」中重新连接账户和 Hub 并添加小组件。不同包名之间的数据不会自动迁移。
+1.0.0 和调试版与 2.1.1 正式版使用不同的包名。可保留旧版，在「Token Monitor Android」中重新连接账户和 Hub 并添加小组件。不同包名之间的数据不会自动迁移。
 
 **[安装、连接与澎湃 OS 桌面使用说明](USER_GUIDE.md)**　·　[接口与数据口径](docs/INTERFACES.md)　·　[构建与验证](docs/BUILD.md)
 
@@ -23,6 +23,12 @@
 ## 功能
 
 当前源码的二次元模式使用[12 款社区头像](docs/images/appearance-portraits.png)。GPT、ChatGPT 和 Codex 共用白龙娘。角色署名和非商业使用条件见[第三方说明](licenses/NOTICE.txt)。
+
+### 2.1.1 直查账户管理
+
+在 **额度 → 手机直查** 或 **设置 → 手机直查** 的账户卡片上，可直接更新 CodingPass Cookie、编辑其他服务的凭据，或确认删除本机账户。即使登录失效或没有缓存，也能删除。开启隐私模式时，请先点右上角盾牌退出。
+
+升级后，建议先用原 Cookie 成功刷新一次。更换 Cookie 时，确认是同一账户就会保留每日记录、固定项和余额提醒。详见[更新凭据或删除直查账户](USER_GUIDE.md#更新凭据或删除直查账户)。
 
 ### 2.1.0 应用更新
 

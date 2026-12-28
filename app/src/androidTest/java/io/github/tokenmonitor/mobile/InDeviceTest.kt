@@ -15,7 +15,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.tokenmonitor.mobile.data.*
 import io.github.tokenmonitor.mobile.model.*
+import io.github.tokenmonitor.mobile.network.Fetcher
 import io.github.tokenmonitor.mobile.network.Gateway
+import io.github.tokenmonitor.mobile.network.Problem
+import io.github.tokenmonitor.mobile.network.hubKey
 import io.github.tokenmonitor.mobile.ui.shareImage
 import io.github.tokenmonitor.mobile.widget.WidgetData
 import io.github.tokenmonitor.mobile.widget.WidgetSlot
@@ -48,6 +51,43 @@ class InDeviceTest {
         override fun read() = file.read() ?: Saved()
         override fun write(value: Saved) = file.write(value)
         override fun clear() = file.delete()
+    }
+
+    @Test fun cookieReplacementAndOfflineRemovalSurviveEncryptedReload() = runBlocking<Unit> {
+        val filename = "test-cookie-${UUID.randomUUID()}"
+        val store = TestVault(context, filename)
+        val source = Source(Service.CODINGPASS, name = "个人", secret = "session=old")
+        val pin = Pin(source.id, "每周")
+        val fake = Fetcher { selected, _ ->
+            if (selected.secret == "session=expired") throw Problem("登录失效", 401)
+            Snapshot(System.currentTimeMillis(), accounts = listOf(
+                Account(selected.id, "codingpass", "CodingPass", windows = listOf(Window("每周", 75.0)),
+                    profileKey = hubKey("codingpass", "test-user"))
+            ))
+        }
+        try {
+            val original = Repository(store, fake)
+            original.connect(source)
+            original.pin(pin)
+            val editor = Repository(TestVault(context, filename), fake)
+            editor.load()
+            val draft = editor.ui.value.saved.connections.single().source
+            assertEquals("", draft.secret)
+            assertTrue(runCatching { editor.connect(draft.copy(secret = "session=expired")) }.exceptionOrNull() is Problem)
+            assertEquals(source, store.read().connections.single().source)
+            editor.connect(draft.copy(secret = "Cookie: session=new;\nother=value"))
+            val saved = store.read()
+            assertEquals(source.copy(secret = "session=new; other=value"), saved.connections.single().source)
+            assertEquals(pin, saved.pin)
+            val offline = Repository(TestVault(context, filename), Fetcher { _, _ -> error("Unexpected request") })
+            offline.load()
+            offline.remove(source.id)
+            val removed = store.read()
+            assertTrue(removed.connections.isEmpty())
+            assertNull(removed.pin)
+        } finally {
+            store.clear()
+        }
     }
 
     @Test fun reportIsSharedAsPngThroughAReadOnlyContentGrant() {

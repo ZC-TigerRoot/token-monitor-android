@@ -69,7 +69,8 @@ internal fun Source.sub2ApiProfileKey(body: JsonObject): String {
 
 /** Derive credential keys in memory before redaction. Never send these to the Hub or store them as pins. */
 internal fun Source.comparisonKeys(profileKey: String?): Map<String, MatchKind> = buildMap {
-    if (secret.isBlank() || service.isHub) return@buildMap
+    // CodingPass user IDs identify local Cookie renewals, not Hub plugin instances.
+    if (secret.isBlank() || service.isHub || service == Service.CODINGPASS) return@buildMap
     val provider = service.provider
     val profile = profileKey ?: if (service == Service.CODEX) codexProfileKey() else ""
     if (profile.isNotBlank()) put(profile, MatchKind.ACCOUNT)
