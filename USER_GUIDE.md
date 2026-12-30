@@ -1,16 +1,16 @@
 # Token Monitor 安卓版使用说明
 
-从 2.1.0 升级的用户可直接查看[更新凭据或删除直查账户](#更新凭据或删除直查账户)。通知、额度预测、预算、隐私模式和月报导出见[第 8 节](#8-监控预算和报告)。
+2.2.0 新增 [Vercel Token Pass 手机直查](#添加-vercel-token-pass)。已有账户可[更新凭据或删除](#更新凭据或删除直查账户)。通知、额度预测、预算、隐私模式和月报导出见[第 8 节](#8-监控预算和报告)。
 
 ## 1. 安装并预览
 
-- Android 8.0 及以上设备可安装 [2.1.1 通用版 APK](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.1.1/TokenMonitor-2.1.1.apk)。小米、Redmi 和 POCO 手机也建议先使用通用版。无需 Google Play 服务。
-- **已装 1.1.x 至 2.1.0 正式版可直接覆盖安装 2.1.1，无需卸载。** 两款安装包的包名和签名相同，选装其一。若已使用小米专属卡片，请安装 [2.1.1 小米实验版 APK](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.1.1/TokenMonitor-2.1.1-xiaomi-experimental.apk)，以保留专属卡片。调试版的连接和桌面组件与正式版分开保存。
+- Android 8.0 及以上设备可安装 [2.2.0 通用版 APK](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.2.0/TokenMonitor-2.2.0.apk)。小米、Redmi 和 POCO 手机也建议先使用通用版。无需 Google Play 服务。
+- **已装 1.1.x 至 2.1.1 正式版可直接覆盖安装 2.2.0，无需卸载。** 两款安装包的包名和签名相同，选装其一。若已使用小米专属卡片，请安装 [2.2.0 小米实验版 APK](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.2.0/TokenMonitor-2.2.0-xiaomi-experimental.apk)，以保留专属卡片。调试版的连接和桌面组件与正式版分开保存。
 - **已装 1.0.0 时请保留旧版。** 从 1.1.0 起使用新包名和签名，桌面名称为「Token Monitor Android」。可与旧版并存，需要重新连接 Hub、授权账户并添加新版小组件。旧版的凭据、历史和桌面设置不会自动迁移。
 - 第一次打开时，可以选择 **先看离线演示**。演示使用虚构数据，不访问服务器，也不会把示例数据写进桌面组件。
 - 点击右上角 **退出演示**，随后按需要连接同步服务器、添加直查账户，或者两个都用。
 
-安装前可核对 [SHA256SUMS.txt](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.1.1/SHA256SUMS.txt) 和[正式签名证书摘要](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.1.1/CERTIFICATE.txt)。更新同一正式包时需沿用原签名。卸载会清除本机凭据、缓存、组件设置和本机额度记录。
+安装前可核对 [SHA256SUMS.txt](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.2.0/SHA256SUMS.txt) 和[正式签名证书摘要](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.2.0/CERTIFICATE.txt)。更新同一正式包时需沿用原签名。卸载会清除本机凭据、缓存、组件设置和本机额度记录。
 
 ### 应用更新
 
@@ -81,6 +81,7 @@
 | --- | --- |
 | Codex / ChatGPT | 选择 **ChatGPT OAuth** 在浏览器用设备码登录，或者选择 **访问令牌** 手动填写。普通 OpenAI API Key 不适用 |
 | CodingPass | 填写本人 codingpass.ai 控制台的 Cookie 请求头，查询 5 小时、每周、每月套餐额度及按量钱包 |
+| [Vercel Token Pass](#添加-vercel-token-pass) | 填写团队的 AI Gateway API Key，查看月度余额、固定 5 小时额度和各自的重置时间 |
 | Claude | 使用可查询订阅用量的 Claude OAuth 访问令牌，过期后手动更新 |
 | DeepSeek、OpenRouter、Kimi Code、Ollama | 使用相应服务的 API Key。OpenRouter 普通密钥可能只能读自身限额和消费 |
 | GLM / Z.ai、MiniMax | 选择密钥对应的国内站或国际站。MiniMax 按订阅套餐和按量余额分开配置 |
@@ -110,6 +111,14 @@
 如需手机直查，在自己的浏览器登录 [CodingPass 控制台](https://codingpass.ai/app)，在开发者工具的网络面板里找到 `usage` 或 `state` 请求，将该站点的 Cookie 请求头值填入 **CodingPass → 控制台 Cookie 请求头**。可以保留开头的 `Cookie:`，也可逐行填写名称和值。只需这一项，模型 API Key 无法代替控制台会话。登录失效后需要重新填写。
 
 Cookie 代表本人登录状态，权限可能很高。只在自己信任的设备上使用，仅向 CodingPass 专用输入框填写该站点的 Cookie。不要发送给他人，也不要输入整个配置文件、登录密码、验证码或刷新令牌。同一服务可添加多个账户，建议分别取名。
+
+### 添加 Vercel Token Pass
+
+在 **添加直查账户 → Vercel Token Pass** 填写套餐所属团队的 **AI Gateway API Key**，点 **验证并保存**。不要使用 Vercel 个人访问令牌。手机已内置查询逻辑，无需安装桌面插件。每次刷新只请求 `GET https://ai-gateway.vercel.sh/v1/credits`，刷新频率沿用手机直查设置。
+
+两项额度都以美元计，团队成员共享，不包含普通网关余额。**5 小时额度和月余额不能相加**。例如，当前窗口还剩 8 美元、月余额还剩 3 美元，当前窗口最多还能用 3 美元。
+
+月度总额度优先按 5 小时上限的 5 倍推算。接口未提供有效上限时，可选填本账期的 **月度总额度（USD）**，不确定就留空或填 `0`。如果总额未知或低于月余额，月度一栏只显示余额，不计算剩余比例。
 
 ### 更新凭据或删除直查账户
 

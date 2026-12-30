@@ -152,7 +152,7 @@ internal class Repository(
                     if (key.isNullOrBlank()) before.secret == selected.secret
                     else key == snapshot.accounts.singleOrNull()?.profileKey
                 }
-                before.copy(name = selected.name) == selected -> true
+                before.copy(name = selected.name, monthlyGrant = selected.monthlyGrant) == selected -> true
                 // A GLM Team pool is keyed by its organization and project, independent of API key rotation.
                 selected.service == Service.GLM_TEAM -> true
                 // Different users may belong to the same ChatGPT workspace.

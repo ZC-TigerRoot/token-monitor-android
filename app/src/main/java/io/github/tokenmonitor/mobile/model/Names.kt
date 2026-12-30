@@ -2,6 +2,7 @@ package io.github.tokenmonitor.mobile.model
 
 private val names = mapOf(
     "codingpass" to "CodingPass",
+    "vercel-token-pass" to "Vercel Token Pass",
     "claude" to "Claude", "codex" to "Codex", "opencode" to "OpenCode", "cursor" to "Cursor",
     "hermes" to "Hermes Agent", "hermes-agent" to "Hermes Agent", "openclaw" to "OpenClaw",
     "gemini-cli" to "Gemini CLI", "gemini" to "Gemini", "antigravity" to "Antigravity",

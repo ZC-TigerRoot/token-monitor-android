@@ -57,7 +57,9 @@ internal class Gateway(
             info = result.info,
             profileKey = result.profileKey,
         )
-        if (!account.hasReading && !(selected.service == Service.CODINGPASS && result.notice.isNotBlank()))
+        val planNotice = result.notice.isNotBlank() &&
+            (selected.service == Service.CODINGPASS || selected.service == Service.VERCEL_TOKEN_PASS)
+        if (!account.hasReading && !planNotice)
             throw Problem("接口未返回可识别的额度，请检查套餐、密钥类型或字段映射")
         return Snapshot(instant, accounts = listOf(account), notice = result.notice)
     }
@@ -84,6 +86,8 @@ private class Direct(
         }
         Service.CODINGPASS -> CodingPass.query(transport, source.secret,
             previous?.accounts?.singleOrNull { it.id == source.id && it.provider == source.service.provider }?.profileKey)
+        Service.VERCEL_TOKEN_PASS -> VercelTokenPass.read(
+            request("https://ai-gateway.vercel.sh/v1/credits"), source.monthlyGrant)
         Service.CLAUDE -> Plans.claude(request("https://api.anthropic.com/api/oauth/usage?cedar_ember=1",
             bearer + ("anthropic-beta" to "oauth-2025-04-20")), now)
         Service.COPILOT -> Plans.copilot(request("https://api.github.com/copilot_internal/user", mapOf(

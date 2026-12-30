@@ -267,6 +267,56 @@ class ScreenTest {
         compose.onNodeWithText("62%").assertExists()
     }
 
+    @Test fun vercelTokenPassShowsBothSharedAllowancesAndLocalResetTimes() {
+        val now = java.time.Instant.now()
+        val fake = Fixtures { """{"balance":999,"token_pass":{"remaining":"36.25","resets_at":"${now.plusSeconds(950400)}",
+            "window":{"limit":10,"used":"3.5","resets_at":"${now.plusSeconds(9000)}"}}}""" }
+        val repo = Repository(memory, Gateway(fake))
+        val source = Source(Service.VERCEL_TOKEN_PASS, secret = "gateway-test-only")
+        val snapshot = runBlocking { Gateway(fake).fetch(source, null) }
+        start(Saved(listOf(Connection(source, snapshot)), directSeconds = 0), repo)
+        tap("额度")
+        compose.onNode(hasText("手机直查") and hasClickAction()).performClick()
+        compose.onNodeWithText("$36.25").assertIsDisplayed()
+        compose.onNodeWithText("$6.50").assertIsDisplayed()
+        compose.onAllNodesWithText("后重置", substring = true).assertCountEquals(2)
+        compose.onNodeWithText("$999.00").assertDoesNotExist()
+        screen("vercel-token-pass")
+    }
+
+    @Test fun vercelTokenPassCanClearManualGrantWithoutReenteringKey() {
+        val fake = Fixtures { """{"token_pass":{"remaining":"30.25","window":null}}""" }
+        val repo = Repository(memory, Gateway(fake))
+        start(Saved(directSeconds = 0), repo)
+        tap("添加直查账户")
+        compose.onNode(hasSetTextAction()).performTextInput("Vercel")
+        tap("Vercel Token Pass")
+        compose.onNodeWithText("ai-gateway.vercel.sh").assertIsDisplayed()
+        val key = compose.onNodeWithText("Vercel AI Gateway API Key")
+        val grant = compose.onNodeWithText("月度总额度（USD，可选）")
+        key.performTextInput("gateway-test-only")
+        grant.performScrollTo().performTextInput("60.5")
+        tap("验证并保存")
+        compose.waitUntil(8000) { compose.onAllNodesWithText("编辑账户").fetchSemanticsNodes().isNotEmpty() }
+        val link = repo.ui.value.saved.connections.single()
+        assertEquals(Service.VERCEL_TOKEN_PASS, link.source.service)
+        assertEquals("", link.source.secret)
+        assertEquals(60.5, link.source.monthlyGrant, 0.0)
+        assertEquals(50.0, link.snapshot!!.accounts.single().windows.single().percentLeft)
+
+        compose.onNodeWithText("编辑账户").performScrollTo().performClick()
+        key.assertTextContains("")
+        grant.performScrollTo().assertTextContains("60.5").performTextClearance()
+        grant.assertTextContains("")
+        compose.onNodeWithText("连接成功，已保存到本机").assertDoesNotExist()
+        screen("vercel-token-pass-editor")
+        tap("验证并保存")
+        compose.waitUntil(8000) { repo.ui.value.saved.connections.single().source.monthlyGrant == 0.0 }
+        val updated = memory.saved.connections.single()
+        assertEquals("gateway-test-only", updated.source.secret)
+        assertEquals(null, updated.snapshot!!.accounts.single().windows.single().percentLeft)
+    }
+
     @Test fun failedVerificationDoesNotPersistDraftOrLeakErrorDetails() {
         start()
         tap("连接同步服务器")

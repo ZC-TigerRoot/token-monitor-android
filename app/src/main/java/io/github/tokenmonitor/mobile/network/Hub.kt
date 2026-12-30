@@ -190,7 +190,11 @@ internal object Hub {
 
     private fun parseProvider(item: JsonObject, source: Source, index: Int, hosts: Map<String, String>): Account? {
         val id = item.text("provider").ifBlank { return null }
-        val provider = if (id == "plugin:codingpass:plan") "codingpass" else id
+        val provider = when (id) {
+            "plugin:codingpass:plan" -> "codingpass"
+            "plugin:vercel-token-pass:pass" -> "vercel-token-pass"
+            else -> id
+        }
         val status = item.text("status").ifBlank { "ok" }
         val balance = item.child("balance")
         val currency = balance?.text("currency").orEmpty()

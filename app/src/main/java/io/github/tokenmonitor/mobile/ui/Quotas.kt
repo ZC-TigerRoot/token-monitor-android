@@ -237,9 +237,9 @@ private fun AccountCard(group: AccountGroup, now: Long, selected: Pin?, onPin: (
             }
         }
         account.info?.let { AccountDetails(account, it, now) }
-        if (!account.hasReading && problem.isBlank()) Text("该账户没有返回可显示的额度",
-            fontSize = 13.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 14.dp))
         val note = read.connection.snapshot?.notice.orEmpty()
+        if (!account.hasReading && problem.isBlank() && note.isBlank()) Text("该账户没有返回可显示的额度",
+            fontSize = 13.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 14.dp))
         if (note.isNotBlank()) Text(note, fontSize = 12.sp, lineHeight = 18.sp,
             color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
         val time = account.updated ?: read.connection.snapshot?.fetchedAt

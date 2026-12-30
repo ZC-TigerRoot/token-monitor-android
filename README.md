@@ -2,13 +2,13 @@
 
 [Token Monitor](https://github.com/Javis603/token-monitor) 的独立安卓客户端，支持 Android 8.0（API 26）及以上。使用 Kotlin、Jetpack Compose、WorkManager 和 Android AppWidget 编写。手机可连接原有 Hub、直接查询服务商额度，也可同时启用两种数据源。无需修改电脑端或部署额外中转服务。
 
-**[下载通用版 APK · 2.1.1](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.1.1/TokenMonitor-2.1.1.apk)**　·　[小米实验版 APK · 2.1.1](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.1.1/TokenMonitor-2.1.1-xiaomi-experimental.apk)　·　[版本说明和全部附件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/tag/v2.1.1)　·　[SHA-256 校验文件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.1.1/SHA256SUMS.txt)
+**[下载通用版 APK · 2.2.0](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.2.0/TokenMonitor-2.2.0.apk)**　·　[小米实验版 APK · 2.2.0](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.2.0/TokenMonitor-2.2.0-xiaomi-experimental.apk)　·　[版本说明和全部附件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/tag/v2.2.0)　·　[SHA-256 校验文件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.2.0/SHA256SUMS.txt)
 
-**已安装 2.1.0 正式版的用户，可在「设置 → 关于 → 应用更新」检查并安装 2.1.1。** 使用 1.1.x 至 2.0.0 正式版时，请手动下载对应的安装包覆盖升级，无需卸载。
+**已安装 2.1.x 正式版的用户，可在「设置 → 关于 → 应用更新」检查并安装 2.2.0。** 使用 1.1.x 至 2.0.0 正式版时，请手动下载对应的安装包覆盖升级，无需卸载。
 
 两款安装包选装其一。大多数用户可选通用版，包括小米、Redmi 和 POCO 用户。若已使用小米专属卡片，请继续安装小米实验版。两款均可在 **设置 → 桌面小组件** 添加安卓原生 2×2 和 4×2 卡片。尚未在澎湃 OS 真机验证。
 
-1.0.0 和调试版与 2.1.1 正式版使用不同的包名。可保留旧版，在「Token Monitor Android」中重新连接账户和 Hub 并添加小组件。不同包名之间的数据不会自动迁移。
+1.0.0 和调试版与 2.2.0 正式版使用不同的包名。可保留旧版，在「Token Monitor Android」中重新连接账户和 Hub 并添加小组件。不同包名之间的数据不会自动迁移。
 
 **[安装、连接与澎湃 OS 桌面使用说明](USER_GUIDE.md)**　·　[接口与数据口径](docs/INTERFACES.md)　·　[构建与验证](docs/BUILD.md)
 
@@ -23,6 +23,12 @@
 ## 功能
 
 当前源码的二次元模式使用[12 款社区头像](docs/images/appearance-portraits.png)。GPT、ChatGPT 和 Codex 共用白龙娘。角色署名和非商业使用条件见[第三方说明](licenses/NOTICE.txt)。
+
+### 2.2.0 Vercel Token Pass 手机直查
+
+在 **额度 → 手机直查 → 添加直查账户** 搜索 Vercel，填写团队的 AI Gateway API Key，即可查看月度余额、固定 5 小时额度和重置倒计时。无需安装桌面插件，普通网关余额不计入套餐。详见[添加步骤和读数说明](USER_GUIDE.md#添加-vercel-token-pass)。
+
+<img src="docs/images/vercel-token-pass.png" width="280" alt="Vercel Token Pass 月度余额和 5 小时额度，使用模拟数据。">
 
 ### 2.1.1 直查账户管理
 
@@ -81,7 +87,7 @@
 
 - 读取 Hub 的今日、本月、累计 Token 和估算费用。按工具、模型或设备查看明细。
 - 每日趋势支持 7 天或 30 天分页、Token 与费用切换和单日详情。保留可用的历史记录及缺价标记。
-- 展示 Hub 已同步的多账户额度和余额。21 种直查配置包括 ChatGPT / Codex 设备码 OAuth、CodingPass 套餐与按量钱包、Claude、DeepSeek、OpenRouter、GLM Team 等。
+- 展示 Hub 已同步的多账户额度和余额。当前源码支持 22 种直查配置，包括 ChatGPT / Codex 设备码 OAuth、CodingPass 套餐与按量钱包、[Vercel Token Pass 团队额度](USER_GUIDE.md#添加-vercel-token-pass)、Claude、DeepSeek、OpenRouter、GLM Team 等。
 - 私有 Hub 支持实时推送，分别标示运行中、等待输入和最近活跃的会话。会话标题只留在内存中，公开统计不显示任务。
 - 概览右上角可进入横屏显示器模式，保持屏幕常亮，切换统计周期和额度。平板按可用宽度显示侧边导航、双栏和账户网格。
 - 为具有稳定标识的账户保留近 14 天每天最后一次有效额度记录。记录与服务商报告的实际消费分开显示。
@@ -129,7 +135,7 @@
 
 协议和直查逻辑参考上游 [3b2f86c](https://github.com/Javis603/token-monitor/tree/3b2f86ce0143827fde93683bbb5ed8d81727efe7)。部分工具图标沿用上游资源。本项目为独立配套客户端，未获得上游、服务商或小米的官方认证。
 
-CodingPass 查询与图标适配自 ZC-TigerRoot 的 CodingPass 0.1.0 插件。设备码流程参考 [Codex 登录实现](https://github.com/openai/codex/blob/main/codex-rs/login/src/device_code_auth.rs)，服务端可用性取决于账号和工作区设置。
+CodingPass 查询与图标适配自 ZC-TigerRoot 的 CodingPass 0.1.0 插件。Vercel Token Pass 的查询规则与图标适配自同名 1.0.0 插件。设备码流程参考 [Codex 登录实现](https://github.com/openai/codex/blob/main/codex-rs/login/src/device_code_auth.rs)，服务端可用性取决于账号和工作区设置。
 
 二次元头像来自 [ZipZipPipe 的第一组立绘](https://www.bilibili.com/opus/1233069202138464289)和[第二组立绘](https://www.bilibili.com/opus/1236803362705375305)，以及甶丶的 [MiMo](https://github.com/lmy414/ai-girl-stickers/issues/35) 和[阶跃星辰](https://github.com/lmy414/ai-girl-stickers/issues/19)。DeepSeek 鲸鱼娘原型由上善无形创作，ZipZipPipe 设计女仆版，遵循 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans)。这些插画及截图中的对应部分不适用代码的 MIT 许可。
 

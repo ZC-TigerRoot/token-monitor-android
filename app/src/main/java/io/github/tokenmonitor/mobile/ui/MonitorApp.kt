@@ -229,6 +229,8 @@ private fun MonitorContent(repo: Repository, route: Launch, state: MonitorState,
     val noSource = data.connections.isEmpty()
     val editor = draft
     val editing = editor != null && state.saved.connections.any { it.source.id == editor.id }
+    // A message from the previous save would cover the editor's bottom action.
+    if (editor != null) LaunchedEffect(editor.id) { snack.currentSnackbarData?.dismiss() }
     if (!state.locked) {
         AutomaticUpdates(updates, state.saved.connections.isNotEmpty())
         if (showUpdates && !demo) UpdateSheet(updates) { showUpdates = false }

@@ -115,6 +115,8 @@ fun Source.normalized(): Source {
     if (service == Service.DEVIN && !extra.matches(Regex("[a-zA-Z0-9][a-zA-Z0-9_-]{0,159}")))
         throw Problem("请填写 Devin 组织 ID 或短名称，无需输入网址")
     if (extra.isNotEmpty() && !extra.matches(validId)) throw Problem("账号 ID 格式不正确")
+    if (service == Service.VERCEL_TOKEN_PASS && monthlyGrant !in 0.0..VercelTokenPass.MAX_USD)
+        throw Problem("月度总额度请填写非负美元金额，或留空自动计算")
     if (service == Service.CUSTOM) {
         if (!validPath(mapping.remaining) || listOf(mapping.used, mapping.total).any { it.isNotBlank() && !validPath(it) })
             throw Problem("字段请使用点号分隔，例如 data.balance 或 balance_infos.0.total_balance")

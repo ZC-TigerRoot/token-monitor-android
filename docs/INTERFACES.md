@@ -73,12 +73,13 @@ APK 从相同标签下载，文件跳转仅接受指定的 GitHub HTTPS 附件�
 
 ## 手机直查
 
-以下 21 种配置均需使用自己的授权凭据，默认请求头为 `Authorization: Bearer <credential>`。内置服务使用固定主机，New API、Sub2API 和自定义余额由用户指定站点。额度接口可能要求特定套餐、区域或权限。
+以下 22 种配置均需使用自己的授权凭据，默认请求头为 `Authorization: Bearer <credential>`。内置服务使用固定主机，New API、Sub2API 和自定义余额由用户指定站点。额度接口可能要求特定套餐、区域或权限。
 
 | 配置 | 请求地址或路径 | 读取要点 |
 | --- | --- | --- |
 | Codex | `https://chatgpt.com/backend-api/wham/usage` | ChatGPT 设备码 OAuth 或手动访问令牌。可选 `ChatGPT-Account-Id`，读取主窗口、周窗口和积分等 |
 | CodingPass | `https://codingpass.ai/api/auth/state`、`/api/app/usage`、`/api/app/wallet` | 仅使用本站控制台 Cookie，读取套餐、额度窗口、按量钱包和本月按量消费 |
+| Vercel Token Pass | `https://ai-gateway.vercel.sh/v1/credits` | 团队 AI Gateway API Key，仅查询 Token Pass 月度余额和固定 5 小时额度 |
 | Claude | `https://api.anthropic.com/api/oauth/usage?cedar_ember=1` | OAuth 访问令牌，附带 `anthropic-beta: oauth-2025-04-20` |
 | DeepSeek | `https://api.deepseek.com/user/balance` | 各币种的 `total_balance` |
 | OpenRouter | `https://openrouter.ai/api/v1/key` 和 `/api/v1/credits` | 密钥消费与限额、账户积分。权限不足时可单独展示能读取的部分 |
@@ -120,6 +121,12 @@ OAuth 连接在即将过期时续期，或收到用量接口 401 后尝试一次
 验证成功后，仅在本机加密缓存中保留 `userId` 的摘要。旧版缓存首次刷新时也会核对登录状态。后续常规刷新沿用该摘要。更换 Cookie 时重新验证，只有摘要一致才沿用原连接的每日记录、固定项和余额提醒。该摘要不进入界面、组件或 Hub 插件账户匹配。验证失败不会覆盖原连接，删除连接无需网络请求。
 
 兼容 oRPC 包装及普通对象。优先读取 `live.global` 的实时计数与 `quota` 的套餐上限，按美元微单位换算。未开始的 5 小时窗口不显示重置时间，月额度可回退到 `monthEnd`。钱包按 `rateBps` 换算，钱包失败不丢弃有效套餐窗口。控制台接口非公开，可能随站点调整变化。Hub 里的 `plugin:codingpass:plan` 也会被识别为 CodingPass。
+
+### Vercel Token Pass
+
+按 Vercel Token Pass 1.0.0 插件的读数规则实现。只发一次 GET，读取 `token_pass.remaining` 和 `token_pass.window` 的 `limit`、`used`，两者分别使用各自的 `resets_at`。固定窗口剩余为上限减已用，最低为零。月总额优先取有效窗口上限的 5 倍；缺少上限时才使用该账户选填的 `monthlyGrant`。总额未知或低于月余额时不计算月进度。
+
+不使用顶层 `balance` 或 `total_used`。明确返回 `token_pass: null` 时提示未开通，不当作零余额；缺少套餐字段或无有效读数时报告查询失败。Hub 中的 `plugin:vercel-token-pass:pass` 使用相同服务名，保留独立记录，不根据余额推断团队身份。
 
 ## 安全与边界
 

@@ -110,6 +110,7 @@ private fun Service.credentialLabel(): String = when (this) {
     Service.HUB -> "Hub 共享密钥（Secret）"
     Service.CODEX -> "ChatGPT 访问令牌"
     Service.CODINGPASS -> "控制台 Cookie 请求头"
+    Service.VERCEL_TOKEN_PASS -> "Vercel AI Gateway API Key"
     Service.CLAUDE -> "Claude OAuth 访问令牌"
     Service.NEW_API_ACCOUNT, Service.SUB2API -> "账户访问令牌"
     Service.NEW_API_TOKEN -> "模型调用密钥"
@@ -123,6 +124,7 @@ private fun Service.guide(international: Boolean) = when (this) {
     Service.HUB -> "在电脑端打开多设备同步，填写同一 Hub 的地址和共享密钥。手机仅读取统计和历史，不会注册为采集设备。"
     Service.CODEX -> "使用本人已授权的 ChatGPT 访问令牌，可选填工作区 ID。普通 OpenAI API Key 不适用。令牌到期后需手动更新。"
     Service.CODINGPASS -> "登录 codingpass.ai/app，从控制台请求复制 Cookie 值，可含 Cookie: 前缀。仅发送至 codingpass.ai，登录失效后需要更新。请勿使用模型 API Key 或分享 Cookie。"
+    Service.VERCEL_TOKEN_PASS -> "填写套餐所属团队的 AI Gateway API Key，不是 Vercel 个人访问令牌。只查询团队共享的 Token Pass 额度，不含普通网关余额。"
     Service.CLAUDE -> "使用可读取用量的 Claude OAuth 访问令牌，普通 Anthropic API Key 不适用。令牌到期后需手动更新。"
     Service.GLM -> if (international) "使用 api.z.ai 的 API Key，查询编程套餐窗口和可用余额。" else "使用智谱开放平台的 API Key，查询编程套餐窗口和可用余额。"
     Service.GLM_TEAM -> "填写智谱国内站的团队 API Key、组织 ID 和项目 ID，读取对应项目的共享额度。"
@@ -146,6 +148,7 @@ private fun Service.guide(international: Boolean) = when (this) {
 private fun Service.destination(international: Boolean) = when (this) {
     Service.CODEX -> "chatgpt.com"
     Service.CODINGPASS -> "codingpass.ai"
+    Service.VERCEL_TOKEN_PASS -> "ai-gateway.vercel.sh"
     Service.CLAUDE -> "api.anthropic.com"
     Service.DEEPSEEK -> "api.deepseek.com"
     Service.OPENROUTER -> "openrouter.ai"
@@ -180,6 +183,9 @@ internal fun ConnectionEditor(
     val focus = LocalFocusManager.current
     var form by remember(initial) { mutableStateOf(initial) }
     var divisor by remember(initial) { mutableStateOf(initial.mapping.divisor.toString()) }
+    var monthlyGrant by remember(initial) {
+        mutableStateOf(initial.monthlyGrant.takeIf { it > 0 }?.toBigDecimal()?.stripTrailingZeros()?.toPlainString().orEmpty())
+    }
     val service = initial.service
     var oauth by remember(initial) { mutableStateOf(service == Service.CODEX && (!editing || initial.codexOAuth)) }
     val keepOAuth = oauth && editing && initial.codexOAuth
@@ -302,6 +308,13 @@ internal fun ConnectionEditor(
             if (service == Service.GLM_TEAM) {
                 field("项目 ID（Project）", form.projectId, type = KeyboardType.Ascii) { form = form.copy(projectId = it.take(161)) }
             }
+            if (service == Service.VERCEL_TOKEN_PASS) {
+                field("月度总额度（USD，可选）", monthlyGrant, "留空或填 0 表示自动", KeyboardType.Decimal) {
+                    monthlyGrant = it.take(32)
+                    error = ""
+                }
+                Caption("月总额按 5 小时上限的 5 倍推算。仅在没有上限时使用这里填写的当期总额度，不是月费。")
+            }
             if (!service.isHub) {
                 field("账户名称（可选）", form.name, "例如个人或工作") { form = form.copy(name = it.take(40)) }
             }
@@ -340,7 +353,10 @@ internal fun ConnectionEditor(
                 focus.clearFocus()
                 keyboard?.hide()
                 authorize(form)
-            } else submit { save(form.copy(mapping = form.mapping.copy(divisor = divisor.toDoubleOrNull() ?: 0.0))) }
+            } else submit {
+                val grant = if (monthlyGrant.isBlank()) 0.0 else monthlyGrant.trim().toBigDecimalOrNull()?.toDouble() ?: -1.0
+                save(form.copy(monthlyGrant = grant, mapping = form.mapping.copy(divisor = divisor.toDoubleOrNull() ?: 0.0)))
+            }
         }
     }
 }

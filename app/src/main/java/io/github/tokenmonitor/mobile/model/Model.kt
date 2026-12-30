@@ -12,6 +12,7 @@ enum class Service(val title: String, val provider: String, val summary: String)
     HUB("同步服务器", "hub", "桌面内置 Hub、Node Hub 或 Cloudflare Worker"),
     CODEX("Codex", "codex", "ChatGPT OAuth 登录或访问令牌 · 用量窗口与积分"),
     CODINGPASS("CodingPass", "codingpass", "控制台 Cookie · 套餐额度与按量钱包"),
+    VERCEL_TOKEN_PASS("Vercel Token Pass", "vercel-token-pass", "AI Gateway API Key · 团队月度余额与 5 小时额度"),
     CLAUDE("Claude", "claude", "Claude OAuth 访问令牌 · 用量窗口"),
     DEEPSEEK("DeepSeek", "deepseek", "API Key · 账户可用余额"),
     OPENROUTER("OpenRouter", "openrouter", "API Key · 消费、限额与可用余额"),
@@ -66,6 +67,7 @@ data class Source(
     val refreshToken: String = "",
     val expiresAt: Long? = null,
     internal val oauthAccountKey: String = "",
+    val monthlyGrant: Double = 0.0,
 ) {
     val title get() = name.ifBlank { service.title }
     fun redacted() = copy(secret = "", refreshToken = "", oauthUserId = "", expiresAt = null, oauthAccountKey = "")

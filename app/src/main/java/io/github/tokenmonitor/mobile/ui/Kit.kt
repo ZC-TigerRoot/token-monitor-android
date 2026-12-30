@@ -165,6 +165,7 @@ internal fun Empty(icon: Int, heading: String, detail: String, action: String? =
 private fun logoId(id: String): Int? = when (id.lowercase()) {
     "codex", "openai", "chatgpt", "gpt" -> R.drawable.tool_codex
     "codingpass" -> R.drawable.tool_codingpass
+    "vercel-token-pass" -> R.drawable.tool_vercel_token_pass
     "claude", "anthropic" -> R.drawable.tool_claude
     "deepseek", "dsh" -> R.drawable.tool_deepseek
     "copilot" -> R.drawable.tool_copilot
@@ -204,6 +205,7 @@ private fun logoId(id: String): Int? = when (id.lowercase()) {
 @Composable
 internal fun brandColor(id: String): Color = when (id.lowercase()) {
     "codingpass" -> if (colors.surface.luminance() < .5f) Color(0xFFFF996B) else Color(0xFFD44510)
+    "vercel-token-pass" -> if (colors.surface.luminance() < .5f) Color(0xFF99BCFF) else Color(0xFF3983E6)
     "claude", "anthropic" -> if (colors.surface.luminance() < .5f) Color(0xFFFFAE86) else Color(0xFFC15D36)
     "codex", "openai", "chatgpt", "gpt" -> if (colors.surface.luminance() < .5f) Color(0xFF65DCC6) else Color(0xFF008773)
     "grok", "xai" -> if (colors.surface.luminance() < .5f) Color(0xFFFFD858) else Color(0xFF9C7000)

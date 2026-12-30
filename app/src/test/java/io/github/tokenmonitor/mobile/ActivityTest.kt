@@ -89,6 +89,16 @@ class ActivityTest {
         assertEquals(5, fixtures.calls.size)
     }
 
+    @Test fun vercelPluginKeepsItsHubIdentityWhileSharingTheDirectServiceName() {
+        val account = snapshot(""","limits":{"providers":[
+            {"provider":"plugin:vercel-token-pass:pass","accountKey":"instance","windows":[
+                {"kind":"billing","label":"Monthly","metric":"credits","remaining":3,"limit":5,"currency":"USD"}]}]}""")
+            .accounts.single()
+        assertEquals(Service.VERCEL_TOKEN_PASS.title, account.title)
+        assertEquals(Service.VERCEL_TOKEN_PASS.provider, account.provider)
+        assertEquals("${source.id}/plugin:vercel-token-pass:pass/instance", account.id)
+    }
+
     @Test fun supportsTheInstalledCodingPassPluginIdentifierAndReportsOmissions() {
         val result = snapshot(""","sessionDetailsOmitted":{"today":3},"limits":{"providers":[
             {"provider":"plugin:codingpass:plan","accountKey":"one","windows":[

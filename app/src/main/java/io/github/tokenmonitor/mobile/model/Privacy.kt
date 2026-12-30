@@ -10,7 +10,8 @@ internal fun Saved.privateView(): Saved {
         report = options.report.copy(showCost = false))
     return copy(options = config, alerts = AlertMemory(), connections = connections.map { link ->
         link.copy(
-            source = link.source.redacted().copy(name = "", url = "", accountId = "", projectId = "", mapping = Mapping()),
+            source = link.source.redacted().copy(name = "", url = "", accountId = "", projectId = "",
+                mapping = Mapping(), monthlyGrant = 0.0),
             error = if (link.error.isBlank()) "" else "刷新失败",
             snapshot = link.snapshot?.let { shot ->
                 shot.copy(notice = "", accounts = shot.accounts.map { account ->
