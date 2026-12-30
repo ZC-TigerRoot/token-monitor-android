@@ -59,14 +59,15 @@ internal fun FeatureScreen(feature: Feature, data: Saved, now: Long, demo: Boole
         if (demo) Caption("离线演示 · 设置只在本次演示生效", Modifier.padding(start = 18.dp, bottom = 8.dp), colors.primary)
         when (feature) {
             Feature.ALERTS -> AlertScreen(data, now, demo, alertWarning, message, saveRules)
-            Feature.HOME -> DashboardSettings(data.options, update)
+            Feature.HOME -> DashboardSettings(data, now, update)
             Feature.EXPORT -> ExportScreen(data, now, demo, update, message)
         }
     }
 }
 
 @Composable
-private fun DashboardSettings(options: MonitorOptions, update: ChangeOptions) {
+private fun DashboardSettings(data: Saved, now: Long, update: ChangeOptions) {
+    val options = data.options
     val order = options.panels + Panel.entries.filterNot { it in options.panels }
     AdaptivePanels(first = {
         Section("首页卡片", "恢复默认") {
@@ -103,16 +104,7 @@ private fun DashboardSettings(options: MonitorOptions, update: ChangeOptions) {
         }
     }, second = {
         Section("多账户显示")
-        CardBody {
-            Caption("额度列表排序")
-            Choices(QuotaOrder.entries.map { it.label }, options.order.ordinal) { n -> update { it.copy(order = QuotaOrder.entries[n]) } }
-            Toggle("合并同一账户", options.mergeAccounts, "选取较新的有效读数，切换可核对两个来源。历史和固定项仍然独立。") { value ->
-                update { it.copy(mergeAccounts = value) }
-            }
-            Toggle("桌面优先显示紧张额度", options.attentionWidget, "仅影响自动选择。已固定的账户和窗口始终优先。") { value ->
-                update { it.copy(attentionWidget = value) }
-            }
-        }
+        QuotaDisplaySettings(data, now, update)
         Notice("剩余优先会同时考虑短时和每周额度。不同币种分组排序，不换算汇率。")
     })
 }

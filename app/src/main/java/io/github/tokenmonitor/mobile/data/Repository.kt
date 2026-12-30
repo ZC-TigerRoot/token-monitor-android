@@ -173,8 +173,10 @@ internal class Repository(
         pin = pin?.takeUnless { it.accountId.substringBefore('/') == id },
         widgetPins = widgetPins.filterValues { it.accountId.substringBefore('/') != id },
         widgetContext = widgetContext && server?.source?.id != id,
-        options = options.copy(alerts = options.alerts.copy(
-            wallets = options.alerts.wallets.filterKeys { it.substringBefore('/') != id })),
+        options = options.copy(
+            customOrder = options.customOrder.filterNot { it.substringBefore('/') == id },
+            alerts = options.alerts.copy(wallets = options.alerts.wallets.filterKeys { it.substringBefore('/') != id }),
+        ),
         alerts = if (server?.source?.id == id) AlertMemory() else alerts.copy(
             limits = alerts.limits.filterKeys { !it.startsWith("${id.length}:$id:") },
             notices = alerts.notices.filterKeys { !it.startsWith("credit:${id.length}:$id:") &&

@@ -155,8 +155,9 @@ internal fun Overview(data: Saved, now: Long, demo: Boolean, connect: () -> Unit
                     Empty(R.drawable.ic_wallet, "还没有额度数据", "可在电脑的 Token Monitor 开启额度检测并同步，也可以在这里添加直查账户。", "添加直查账户", add)
                 } else {
                     val chosen = data.selected(now).takeIf { data.pin != null || data.options.order == QuotaOrder.DEFAULT }
-                    val sorted = data.accountGroups(now).sortedByDescending { row ->
-                        row.readings.any { it.account.id == chosen?.entry?.account?.id }
+                    val groups = data.accountGroups(now)
+                    val sorted = if (chosen == null || data.options.order == QuotaOrder.CUSTOM) groups else groups.sortedByDescending { row ->
+                        row.readings.any { it.account.id == chosen.entry.account.id }
                     }
                     CardBody(Modifier.clickable { page(Page.QUOTA) }, padding = 0.dp) {
                         sorted.take(3).forEachIndexed { i, group ->

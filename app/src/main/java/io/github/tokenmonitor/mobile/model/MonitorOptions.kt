@@ -9,7 +9,7 @@ enum class Panel(val title: String) {
 
 @Serializable
 enum class QuotaOrder(val label: String) {
-    DEFAULT("原排序"), AVAILABLE("剩余优先"), RESET("重置时间"), ISSUE("异常优先")
+    DEFAULT("原排序"), AVAILABLE("剩余优先"), RESET("重置时间"), ISSUE("异常优先"), CUSTOM("自定义")
 }
 
 @Serializable
@@ -22,6 +22,7 @@ data class MonitorOptions(
     val initialPeriod: Int = 0,
     val alerts: AlertSettings = AlertSettings(),
     val report: ReportOptions = ReportOptions(),
+    val customOrder: List<String> = emptyList(),
 )
 
 @Serializable

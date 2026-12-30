@@ -147,6 +147,79 @@ class MonitorScreenTest {
         compose.onNodeWithText("Claude").assertIsDisplayed()
     }
 
+    @Test fun customQuotaOrderIsSharedByTheQuotaSheetAndSettings() {
+        start()
+        tap("额度")
+        compose.onNodeWithText("排序", substring = true).performClick()
+        tap("自定义")
+        compose.waitUntil(5000) { repo.ui.value.saved.options.order == QuotaOrder.CUSTOM }
+        compose.onNodeWithContentDescription("上移 Codex").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("下移 DeepSeek").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("上移 Claude").performClick()
+        val manual = listOf("example/claude", "example/codex", "local-example")
+        compose.waitUntil(5000) { memory.saved.options.customOrder == manual }
+        tap("完成")
+        compose.onNodeWithText("Claude").assertIsDisplayed()
+        tap("设置")
+        scrollTap("首页与账户")
+        scrollTap("原排序")
+        compose.waitUntil(5000) { repo.ui.value.saved.options.order == QuotaOrder.DEFAULT }
+        scrollTap("自定义")
+        compose.waitUntil(5000) { repo.ui.value.saved.options.order == QuotaOrder.CUSTOM }
+        compose.onNodeWithContentDescription("上移 Claude").assertIsNotEnabled()
+        compose.onNodeWithText("桌面优先显示紧张额度").performScrollTo()
+        screen("quota-order")
+        compose.onNodeWithContentDescription("下移 Claude").performScrollTo().performClick()
+        compose.waitUntil(5000) { memory.saved.options.customOrder == listOf("example/codex", "example/claude", "local-example") }
+    }
+
+    @Test fun longPressQuotaDragMovesAcrossRowsOnlyOnDrop() {
+        start()
+        tap("额度")
+        compose.onNodeWithText("排序", substring = true).performClick()
+        tap("自定义")
+        val original = listOf("example/codex", "example/claude", "local-example")
+        compose.waitUntil(5000) { repo.ui.value.saved.options.customOrder == original }
+
+        fun handle(name: String) = compose.onNodeWithContentDescription("长按拖动 $name").assertIsDisplayed()
+        fun holdCodexOver(target: String): SemanticsNodeInteraction {
+            val from = handle("Codex")
+            val destination = handle(target).fetchSemanticsNode().boundsInRoot.center
+            val delta = destination - from.fetchSemanticsNode().boundsInRoot.center
+            from.performTouchInput {
+                down(center)
+                move(viewConfiguration.longPressTimeoutMillis + 100)
+                for (step in 1..8) moveTo(center + delta * (step / 8f))
+            }
+            assertEquals(destination.y, from.fetchSemanticsNode().boundsInRoot.center.y, 1f)
+            return from
+        }
+
+        holdCodexOver("DeepSeek").performTouchInput { cancel() }
+        compose.waitForIdle()
+        assertEquals(original, memory.saved.options.customOrder)
+        compose.onNodeWithContentDescription("上移 Codex").assertIsNotEnabled()
+        holdCodexOver("DeepSeek").performTouchInput { up() }
+        compose.waitUntil(5000) { memory.saved.options.customOrder == listOf("example/claude", "local-example", "example/codex") }
+        tap("完成")
+        tap("设置")
+        scrollTap("首页与账户")
+        compose.onNodeWithText("桌面优先显示紧张额度").performScrollTo()
+        val codex = holdCodexOver("Claude")
+        screen("quota-order-drag")
+        codex.performTouchInput { up() }
+        compose.waitUntil(5000) { memory.saved.options.customOrder == original }
+    }
+
+    @Test fun customOrderOnHomeDoesNotPromoteTheDesktopPin() {
+        val data = Examples.data(now).copy(options = MonitorOptions(panels = listOf(Panel.QUOTAS),
+            order = QuotaOrder.CUSTOM, customOrder = listOf("example/claude", "example/codex")))
+        assertEquals("example/codex", data.pin?.accountId)
+        compose.setContent { MonitorTheme { Overview(data, now, true, {}, {}, {}) { _, _ -> } } }
+        fun top(title: String) = compose.onNodeWithText(title, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
+        assertTrue(top("Claude") < top("Codex"))
+    }
+
     @Test fun mergedViewPicksFreshSourceAndOffersSeparateDailyRecords() {
         val key = codexKey("test@example.org", "scope")
         val remote = Source(Service.HUB, "hub")

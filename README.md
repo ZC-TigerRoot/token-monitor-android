@@ -2,13 +2,13 @@
 
 [Token Monitor](https://github.com/Javis603/token-monitor) 的独立安卓客户端，支持 Android 8.0（API 26）及以上。使用 Kotlin、Jetpack Compose、WorkManager 和 Android AppWidget 编写。手机可连接原有 Hub、直接查询服务商额度，也可同时启用两种数据源。无需修改电脑端或部署额外中转服务。
 
-**[下载通用版 APK · 2.2.0](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.2.0/TokenMonitor-2.2.0.apk)**　·　[小米实验版 APK · 2.2.0](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.2.0/TokenMonitor-2.2.0-xiaomi-experimental.apk)　·　[版本说明和全部附件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/tag/v2.2.0)　·　[SHA-256 校验文件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.2.0/SHA256SUMS.txt)
+**[下载通用版 APK · 2.3.0](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.3.0/TokenMonitor-2.3.0.apk)**　·　[小米实验版 APK · 2.3.0](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.3.0/TokenMonitor-2.3.0-xiaomi-experimental.apk)　·　[版本说明和全部附件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/tag/v2.3.0)　·　[SHA-256 校验文件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.3.0/SHA256SUMS.txt)
 
-**已安装 2.1.x 正式版的用户，可在「设置 → 关于 → 应用更新」检查并安装 2.2.0。** 使用 1.1.x 至 2.0.0 正式版时，请手动下载对应的安装包覆盖升级，无需卸载。
+**已安装 2.1.x 或 2.2.0 正式版的用户，可在「设置 → 关于 → 应用更新」检查并安装 2.3.0。** 使用 1.1.x 至 2.0.0 正式版时，请手动下载对应的安装包覆盖升级，无需卸载。
 
 两款安装包选装其一。大多数用户可选通用版，包括小米、Redmi 和 POCO 用户。若已使用小米专属卡片，请继续安装小米实验版。两款均可在 **设置 → 桌面小组件** 添加安卓原生 2×2 和 4×2 卡片。尚未在澎湃 OS 真机验证。
 
-1.0.0 和调试版与 2.2.0 正式版使用不同的包名。可保留旧版，在「Token Monitor Android」中重新连接账户和 Hub 并添加小组件。不同包名之间的数据不会自动迁移。
+1.0.0 和调试版与 2.3.0 正式版使用不同的包名。可保留旧版，在「Token Monitor Android」中重新连接账户和 Hub 并添加小组件。不同包名之间的数据不会自动迁移。
 
 **[安装、连接与澎湃 OS 桌面使用说明](USER_GUIDE.md)**　·　[接口与数据口径](docs/INTERFACES.md)　·　[构建与验证](docs/BUILD.md)
 
@@ -23,6 +23,12 @@
 ## 功能
 
 当前源码的二次元模式使用[12 款社区头像](docs/images/appearance-portraits.png)。GPT、ChatGPT 和 Codex 共用白龙娘。角色署名和非商业使用条件见[第三方说明](licenses/NOTICE.txt)。
+
+### 2.3.0 额度账户自定义排序
+
+在 **额度 → 排序 → 自定义** 或 **设置 → 首页与账户** 中，长按账户行即可拖动。拖到列表边缘会自动滚动，松手保存，也可点箭头微调。额度列表、可用性和首页额度概览使用同一份顺序，切换预设排序不会清除手动排列。
+
+<img src="docs/images/quota-order-drag.png" width="280" alt="长按拖动 Codex 账户到首位，使用离线示例数据。">
 
 ### 2.2.0 Vercel Token Pass 手机直查
 
@@ -44,7 +50,7 @@
 
 - **设置 → 提醒与预算**　按剩余比例或余额预警，确认恢复后再通知。可提前提醒订阅续费、套餐结束、积分和重置券到期。Hub 美元估算与各账户上报的实际消费可分设日预算和月预算。
 - **电脑任务**　私有 Hub 支持运行、等待输入、上下文阈值和本轮结束提醒。手动开启 30 分钟、1 小时或 3 小时的后台监控后，可在通知栏停止。通知不含项目名和会话标题。
-- **额度 → 可用性 / 排序**　对照多账户的短时与周额度，按剩余、重置时间或异常排序。合并已确认的同一账户时仍可切换来源。桌面可自动展示更紧张的额度，手动固定优先。
+- **额度 → 可用性 / 排序**　对照多账户的短时与周额度，选择「自定义」后长按拖动账户，或按剩余、重置时间、异常排序。合并已确认的同一账户时仍可切换来源。桌面可自动展示更紧张的额度，手动固定优先。
 - **额度预测**　按近 6 小时内的有效样本估算消耗速度和耗尽时间，提示能否撑到重置。只在有足够可比数据时显示。
 - **设置 → 首页与账户**　隐藏和排列首页卡片，选择默认统计周期。概览右上方的盾牌可切换隐私模式。
 - **趋势与月报**　完整日期可对比前一周期，按月查看同期变化。设置中的「导出与月报」可保存 CSV、JSON 和 PNG，选择展示费用、工具或模型排行并预览分享图。

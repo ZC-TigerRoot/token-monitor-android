@@ -15,6 +15,8 @@ import io.github.tokenmonitor.mobile.ui.MonitorTheme
 import io.github.tokenmonitor.mobile.ui.Overview
 import io.github.tokenmonitor.mobile.ui.QuotaLogButton
 import io.github.tokenmonitor.mobile.ui.Quotas
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,6 +47,34 @@ class QuotaScreenTest {
         val file = File("build/reports/screens/$name.png")
         file.parentFile!!.mkdirs()
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun holdingNearTheSheetEdgeRevealsMoreRowsBeforeCommittingOnce() {
+        val accounts = (1..16).map { Account("hub/codex/$it", "codex", "Codex", label = "账户 $it") }
+        val link = Connection(Source(Service.HUB, "hub"), Snapshot(now, accounts = accounts))
+        val data = Saved(listOf(link), options = MonitorOptions(order = QuotaOrder.CUSTOM))
+        val writes = mutableListOf<MonitorOptions>()
+        compose.setContent { MonitorTheme {
+            Quotas(data, now, true, {}, {}, {}, {}, update = { writes.add(it(data.options)) })
+        } }
+        compose.onNodeWithText("自定义", substring = true).performClick()
+        val handle = hasContentDescription("长按拖动 Codex · 账户 1")
+        val first = compose.onNode(handle)
+        val last = compose.onNodeWithContentDescription("长按拖动 Codex · 账户 16")
+        last.assertIsNotDisplayed()
+        val scroll = compose.onNode(hasScrollAction() and hasAnyDescendant(handle))
+        val distance = scroll.fetchSemanticsNode().boundsInRoot.bottom - first.fetchSemanticsNode().boundsInRoot.center.y
+        first.performTouchInput {
+            down(center)
+            move(viewConfiguration.longPressTimeoutMillis + 100)
+            moveBy(Offset(0f, distance - 12f))
+        }
+        compose.waitForIdle()
+        last.assertIsDisplayed()
+        assertTrue(writes.isEmpty())
+        first.performTouchInput { up() }
+        compose.waitForIdle()
+        assertEquals(accounts.first().id, writes.single().customOrder.last())
     }
 
     @Test fun overviewChartSelectsTheSameDateAcrossWindows() {

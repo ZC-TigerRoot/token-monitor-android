@@ -1,16 +1,16 @@
 # Token Monitor 安卓版使用说明
 
-2.2.0 新增 [Vercel Token Pass 手机直查](#添加-vercel-token-pass)。已有账户可[更新凭据或删除](#更新凭据或删除直查账户)。通知、额度预测、预算、隐私模式和月报导出见[第 8 节](#8-监控预算和报告)。
+2.3.0 支持[长按拖动调整额度账户顺序](#选择账户并判断够不够用)。已有账户可[更新凭据或删除](#更新凭据或删除直查账户)。通知、额度预测、预算、隐私模式和月报导出见[第 8 节](#8-监控预算和报告)。
 
 ## 1. 安装并预览
 
-- Android 8.0 及以上设备可安装 [2.2.0 通用版 APK](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.2.0/TokenMonitor-2.2.0.apk)。小米、Redmi 和 POCO 手机也建议先使用通用版。无需 Google Play 服务。
-- **已装 1.1.x 至 2.1.1 正式版可直接覆盖安装 2.2.0，无需卸载。** 两款安装包的包名和签名相同，选装其一。若已使用小米专属卡片，请安装 [2.2.0 小米实验版 APK](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.2.0/TokenMonitor-2.2.0-xiaomi-experimental.apk)，以保留专属卡片。调试版的连接和桌面组件与正式版分开保存。
+- Android 8.0 及以上设备可安装 [2.3.0 通用版 APK](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.3.0/TokenMonitor-2.3.0.apk)。小米、Redmi 和 POCO 手机也建议先使用通用版。无需 Google Play 服务。
+- **已装 1.1.x 至 2.2.0 正式版可直接覆盖安装 2.3.0，无需卸载。** 两款安装包的包名和签名相同，选装其一。若已使用小米专属卡片，请安装 [2.3.0 小米实验版 APK](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.3.0/TokenMonitor-2.3.0-xiaomi-experimental.apk)，以保留专属卡片。调试版的连接和桌面组件与正式版分开保存。
 - **已装 1.0.0 时请保留旧版。** 从 1.1.0 起使用新包名和签名，桌面名称为「Token Monitor Android」。可与旧版并存，需要重新连接 Hub、授权账户并添加新版小组件。旧版的凭据、历史和桌面设置不会自动迁移。
 - 第一次打开时，可以选择 **先看离线演示**。演示使用虚构数据，不访问服务器，也不会把示例数据写进桌面组件。
 - 点击右上角 **退出演示**，随后按需要连接同步服务器、添加直查账户，或者两个都用。
 
-安装前可核对 [SHA256SUMS.txt](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.2.0/SHA256SUMS.txt) 和[正式签名证书摘要](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.2.0/CERTIFICATE.txt)。更新同一正式包时需沿用原签名。卸载会清除本机凭据、缓存、组件设置和本机额度记录。
+安装前可核对 [SHA256SUMS.txt](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.3.0/SHA256SUMS.txt) 和[正式签名证书摘要](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.3.0/CERTIFICATE.txt)。更新同一正式包时需沿用原签名。卸载会清除本机凭据、缓存、组件设置和本机额度记录。
 
 ### 应用更新
 
@@ -236,9 +236,11 @@ Cookie 代表本人登录状态，权限可能很高。只在自己信任的设�
 
 ### 选择账户并判断够不够用
 
-[账户可用性](docs/images/quota-availability.png)　·　[合并卡片](docs/images/quota-combined.png)　·　[预测示例](docs/images/quota-forecast.png)
+[拖动排序](docs/images/quota-order-drag.png)　·　[账户可用性](docs/images/quota-availability.png)　·　[合并卡片](docs/images/quota-combined.png)　·　[预测示例](docs/images/quota-forecast.png)
 
-- **额度 → 可用性** 同时显示各账户的额度窗口和状态。点「返回详情」恢复逐账户卡片。在「排序」中可选原排序、剩余优先、重置时间或异常优先。短时额度充足、周额度紧张时，仍按紧张的窗口判断。
+- **额度 → 可用性** 同时显示各账户的额度窗口和状态。点「返回详情」恢复逐账户卡片。短时额度充足、周额度紧张时，仍按紧张的窗口判断。
+- **额度 → 排序 → 自定义** 长按账户行，拖到目标位置后松手即可保存。也可点右侧箭头逐行微调，或在 **设置 → 首页与账户** 中做同样的操作。额度列表、可用性和首页额度概览共用这份顺序，不改变桌面固定项。合并的账户一起移动，新账户排在后面，缺少稳定标识的账户不能手动调整。
+- 顺序自动保存在本机。切换到原排序、剩余优先、重置时间或异常优先后，再选「自定义」即可恢复。
 - **合并同一账户** 只作用于全部来源视图。自动显示有效且较新的来源，并补充另一来源独有的窗口。点「同步」或「直查」可查看该来源的读数、每日历史和固定项。仅匹配同一密钥、共享额度池或无法确认的账户仍分开。
 - **桌面优先显示紧张额度** 仅影响自动选择。已固定的账户和窗口不变。要恢复自动选择，先取消默认固定项，再让具体组件跟随默认。
 - **额度预测** 只用同一来源和窗口近 6 小时内的有效读数。至少需要 3 个样本，跨度至少 10 分钟。用量没有持续下降、出现充值或重置、套餐或上限变化、记录断档时，可能暂时没有预测。提示按当前消耗速度外推，不能保证实际耗尽时间。

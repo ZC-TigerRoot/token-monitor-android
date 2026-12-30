@@ -28,6 +28,7 @@ data class AccountGroup(val readings: List<Reading>, val primary: Reading, val c
                         val focus: Choice?, val status: Availability, val nextReset: Long?) {
     val limit get() = focus?.window
     val merged get() = readings.size > 1
+    internal val orderIds = readings.mapNotNull { it.account.takeIf(Account::identified)?.id }
     val preferred get() = when (status) {
         Availability.GOOD -> 0
         Availability.LOW -> 1
@@ -88,7 +89,30 @@ fun Saved.accountGroups(now: Long, entries: List<Reading> = readings,
         QuotaOrder.RESET -> groups.sortedWith(compareBy<AccountGroup> { it.primary.cached }.thenBy { it.nextReset ?: Long.MAX_VALUE })
         QuotaOrder.ISSUE -> groups.sortedWith(compareBy<AccountGroup> { it.status.ordinal }
             .thenBy { it.limit?.sampleUnit ?: "~" }.thenBy { it.limit?.availableValue })
+        QuotaOrder.CUSTOM -> groups.inCustomOrder(options.quotaRanks)
     }
+}
+
+private val MonitorOptions.quotaRanks get() = customOrder.withIndex().associate { it.value to it.index }
+
+private fun List<AccountGroup>.inCustomOrder(rank: Map<String, Int>): List<AccountGroup> {
+    // A merged row keeps its place when a different source supplies the freshest reading.
+    return sortedBy { row -> row.orderIds.minOfOrNull { rank[it] ?: rank.size } ?: Int.MAX_VALUE }
+}
+
+internal fun MonitorOptions.moveQuota(groups: List<AccountGroup>, item: AccountGroup, step: Int): MonitorOptions {
+    // Use the latest saved order, including moves that haven't reached the UI yet.
+    val rank = quotaRanks
+    val rows = groups.inCustomOrder(rank).toMutableList()
+    val from = rows.indexOfFirst { it.orderIds == item.orderIds }
+    if (from < 0 || from + step !in rows.indices) return this
+    rows.add(from + step, rows.removeAt(from))
+
+    // Keep sources within merged rows together, and leave temporarily missing IDs in their slots.
+    val visible = rows.flatMapTo(linkedSetOf()) { row -> row.orderIds.sortedBy { rank[it] ?: rank.size } }
+    val reordered = visible.iterator()
+    val result = (customOrder + visible).distinct().map { if (it in visible) reordered.next() else it }
+    return copy(customOrder = result)
 }
 
 internal fun Saved.attentionChoice(now: Long): Choice? = accountGroups(now, merge = true, order = QuotaOrder.ISSUE)

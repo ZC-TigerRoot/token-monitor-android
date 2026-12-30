@@ -85,28 +85,18 @@ internal fun Quotas(data: Saved, now: Long, demo: Boolean, pin: (Pin?) -> Unit,
     var panelOpen by rememberSaveable { mutableStateOf(false) }
     var sorting by remember { mutableStateOf(false) }
     var local by remember(data.options) { mutableStateOf(data.options) }
-    val options = if (update == null) local else data.options
+    val display = if (update == null) data.copy(options = local) else data
+    val options = display.options
     fun change(transform: (MonitorOptions) -> MonitorOptions) {
         if (update == null) local = transform(local) else update(transform)
     }
-    val readings = data.readings
+    val readings = display.readings
     val entries = readings.filter { when (filter) { 1 -> it.fromHub; 2 -> !it.fromHub; else -> true } }
-    val groups = data.accountGroups(now, entries, filter == 0 && options.mergeAccounts, options.order)
+    val groups = display.accountGroups(now, entries, filter == 0 && options.mergeAccounts)
     val missing = data.connections.filter { filter != 1 && !it.source.service.isHub && it.snapshot?.accounts.isNullOrEmpty() }
     val canManage = !demo && !data.options.privacy
     if (sorting) DetailSheet("额度显示", { sorting = false }) {
-        CardBody {
-            Caption("排序方式")
-            Choices(QuotaOrder.entries.map { it.label }, options.order.ordinal) { index ->
-                change { it.copy(order = QuotaOrder.entries[index]) }
-            }
-            Toggle("合并同一账户", options.mergeAccounts, "仅在全部来源中合并。相同密钥或共享额度池仍分开显示。") { value ->
-                change { it.copy(mergeAccounts = value) }
-            }
-            Toggle("桌面优先显示紧张额度", options.attentionWidget, "只影响自动选择，不会替换已固定窗口。") { value ->
-                change { it.copy(attentionWidget = value) }
-            }
-        }
+        QuotaDisplaySettings(display, now, ::change)
         Caption("预测使用最近 6 小时内、至少 10 分钟的 3 个有效样本。出现重置、充值或断档时会重新采样。")
     }
     LazyVerticalGrid(columns = GridCells.Adaptive(320.dp), modifier = Modifier.fillMaxSize(),
@@ -162,6 +152,37 @@ internal fun Quotas(data: Saved, now: Long, demo: Boolean, pin: (Pin?) -> Unit,
         }
         if ((entries.isNotEmpty() || missing.isNotEmpty()) && !demo) {
             item(span = { GridItemSpan(maxLineSpan) }) { Secondary("添加直查账户", icon = R.drawable.ic_plus, onClick = add) }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun QuotaDisplaySettings(data: Saved, now: Long, update: ChangeOptions) {
+    val options = data.options
+    CardBody {
+        Caption("额度列表排序")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            QuotaOrder.entries.forEach { mode ->
+                FilterChip(selected = mode == options.order, label = { Text(mode.label) }, onClick = {
+                    update { current ->
+                        if (mode == QuotaOrder.CUSTOM && current.customOrder.isEmpty()) {
+                            val ids = data.accountGroups(now).flatMap { it.orderIds }
+                            current.copy(order = mode, customOrder = ids)
+                        } else current.copy(order = mode)
+                    }
+                })
+            }
+        }
+        if (options.order == QuotaOrder.CUSTOM) {
+            CustomQuotaOrder(data.accountGroups(now), update)
+            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = colors.outlineVariant)
+        }
+        Toggle("合并同一账户", options.mergeAccounts, "仅在全部来源中合并。相同密钥或共享额度池仍分开显示。") { value ->
+            update { it.copy(mergeAccounts = value) }
+        }
+        Toggle("桌面优先显示紧张额度", options.attentionWidget, "只影响自动选择，不会替换已固定窗口。") { value ->
+            update { it.copy(attentionWidget = value) }
         }
     }
 }

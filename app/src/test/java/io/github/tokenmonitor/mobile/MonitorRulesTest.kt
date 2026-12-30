@@ -119,6 +119,56 @@ class MonitorRulesTest {
         assertTrue(WidgetData.from(data.copy(pin = Pin("gone", "5 小时")), now).missingPin)
     }
 
+    @Test fun customQuotaOrderSurvivesFilteringAndOnlyRanksStableAccounts() = runBlocking {
+        fun remoteId(key: String) = "desktop/codex/$key"
+        val rows = listOf("a", "new2", "b", "new1", "temp").map {
+            quota(50.0, id = remoteId(it)).copy(identified = it != "temp")
+        }
+        val options = MonitorOptions(order = QuotaOrder.CUSTOM, customOrder = listOf(
+            remoteId("temp"), remoteId("b"), src.id, remoteId("missing"), remoteId("a")))
+        val remote = Connection(hub, Snapshot(now, accounts = rows))
+        val data = Saved(listOf(remote) + saved(quota(40.0)).connections, options = options)
+        fun List<AccountGroup>.ids() = map { it.primary.account.id.substringAfterLast('/') }
+        assertEquals(listOf("b", "phone", "a", "new2", "new1", "temp"), data.accountGroups(now).ids())
+        val hubOnly = data.readings.filter { it.fromHub }
+        assertEquals(listOf("b", "a", "new2", "new1", "temp"), data.accountGroups(now, hubOnly).ids())
+        assertEquals(listOf("a", "new2", "b", "new1", "temp", "phone"),
+            data.accountGroups(now, order = QuotaOrder.DEFAULT).ids())
+        assertEquals(MonitorOptions(order = QuotaOrder.RESET), Json.decodeFromString<MonitorOptions>("""{"order":"RESET"}"""))
+        val store = InMemory(Json.decodeFromString<Saved>(Json.encodeToString(data)))
+        assertEquals(options, store.saved.options)
+        val repo = Repository(store, Fetcher { _, _ -> error("No network") })
+        repo.load()
+        repo.remove(hub.id)
+        assertEquals(listOf(src.id), store.saved.options.customOrder)
+    }
+
+    @Test fun mergedCustomRankUsesTheEarliestMemberEvenWhenThePrimaryChanges() {
+        val identity = codexKey("user@test.invalid", "workspace")
+        val desktop = quota(60.0, now - 1, id = "desktop/codex/$identity")
+        val other = quota(75.0, id = "desktop/codex/other")
+        val remote = Connection(hub, Snapshot(now, accounts = listOf(other, desktop)))
+        val direct = Connection(src, Snapshot(now, accounts = listOf(quota(61.0).copy(profileKey = identity))))
+        val options = MonitorOptions(mergeAccounts = true, order = QuotaOrder.CUSTOM,
+            customOrder = listOf(src.id, other.id, desktop.id))
+        fun groups(link: Connection) = Saved(listOf(remote, link), options = options).forDisplay().accountGroups(now)
+        val rows = groups(direct)
+        assertEquals(listOf(src.id, other.id), rows.map { it.primary.account.id })
+        assertEquals(desktop.id, groups(direct.copy(error = "offline")).first().primary.account.id)
+        val moved = options.moveQuota(rows, rows.first(), 1)
+        assertEquals(listOf(other.id, src.id, desktop.id), moved.customOrder)
+        assertEquals(moved, moved.moveQuota(rows, rows.first(), 1))
+    }
+
+    @Test fun movingAQuotaKeepsMissingSlotsAndIncludesNewAccounts() {
+        val options = MonitorOptions(order = QuotaOrder.CUSTOM, customOrder = listOf("a", "absent", "b"))
+        val accounts = listOf("new", "a", "b").map { quota(30.0, id = it) }
+        val rows = Saved(listOf(Connection(hub, Snapshot(now, accounts = accounts))), options = options).accountGroups(now)
+        val moved = options.moveQuota(rows, rows.last(), -1)
+        assertEquals(listOf("a", "absent", "new", "b"), moved.customOrder)
+        assertEquals(listOf("new", "absent", "a", "b"), moved.moveQuota(rows, rows.last(), -1).customOrder)
+    }
+
     @Test fun matchedAccountDeduplicatesNoticesAndRefreshesChooseNewestHealthySource() {
         val identity = codexKey("user@test.invalid", "workspace")
         val desktop = quota(12.0, now - 2, id = "desktop/codex/$identity")
