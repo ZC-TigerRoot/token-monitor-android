@@ -18,6 +18,7 @@ dependencyResolutionManagement {
             content {
                 includeGroupByRegex("com\\.android.*")
                 includeGroupByRegex("com\\.google\\.android.*")
+                includeGroup("com.google.testing.platform")
                 includeGroupByRegex("androidx.*")
             }
         }
