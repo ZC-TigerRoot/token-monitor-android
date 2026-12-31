@@ -2,15 +2,15 @@
 
 [Token Monitor](https://github.com/Javis603/token-monitor) 的独立安卓客户端，支持 Android 8.0（API 26）及以上。使用 Kotlin、Jetpack Compose、WorkManager 和 Android AppWidget 编写。手机可连接原有 Hub、直接查询服务商额度，也可同时启用两种数据源。无需修改电脑端或部署额外中转服务。
 
-**[下载通用版 APK · 2.4.0](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.4.0/TokenMonitor-2.4.0.apk)**　·　[小米实验版 APK · 2.4.0](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.4.0/TokenMonitor-2.4.0-xiaomi-experimental.apk)　·　[版本说明和全部附件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/tag/v2.4.0)　·　[SHA-256 校验文件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.4.0/SHA256SUMS.txt)
+**[下载通用版 APK · 2.4.1](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.4.1/TokenMonitor-2.4.1.apk)**　·　[小米实验版 APK · 2.4.1](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.4.1/TokenMonitor-2.4.1-xiaomi-experimental.apk)　·　[版本说明和全部附件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/tag/v2.4.1)　·　[SHA-256 校验文件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.4.1/SHA256SUMS.txt)　·　[签名证书摘要](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.4.1/CERTIFICATE.txt)
 
-**已安装 2.1.0 至 2.3.1 正式版的用户，可在「设置 → 关于 → 应用更新」检查并安装 2.4.0。** 使用 1.1.x 至 2.0.0 正式版时，请手动下载对应的安装包覆盖升级，无需卸载。
+**已安装 2.1.0 至 2.4.0 正式版的用户，可在「设置 → 关于 → 应用更新」检查并安装 2.4.1。** 使用 1.1.x 至 2.0.0 正式版时，请手动下载对应的安装包覆盖升级，无需卸载。
 
 两款安装包选装其一。大多数用户可选通用版，包括小米、Redmi 和 POCO 用户。若已使用小米专属卡片，请继续安装小米实验版。两款均可在 **设置 → 桌面小组件** 添加安卓原生 2×2 和 4×2 卡片。尚未在澎湃 OS 真机验证。
 
-1.0.0 和调试版与 2.4.0 正式版使用不同的包名。可保留旧版，在「Token Monitor Android」中重新连接账户和 Hub 并添加小组件。不同包名之间的数据不会自动迁移。
+1.0.0 和调试版与 2.4.1 正式版使用不同的包名。可保留旧版，在「Token Monitor Android」中重新连接账户和 Hub 并添加小组件。不同包名之间的数据不会自动迁移。
 
-**2.4.0 新增 GPT 重置预测，修复 Dsh 工具行缺少参考估价的问题。** 在 **概览 → 用量分布 → 工具** 中查看 Dsh 的 DeepSeek 参考价。第三方渠道优先匹配完整模型 ID 的自定义单价，不把参考金额当作实付费用。详见[费用说明](USER_GUIDE.md#4-读懂额度与缓存)。
+**2.4.1 的 GPT 重置预测改用与桌面版相同的 [Codex Resets](https://codex-resets.com/) 数据。** 一张卡片显示下次重置的排期或预测、上次重置时间和重置类型，不再展示原帖和历史动态。
 
 **[安装、连接与澎湃 OS 桌面使用说明](USER_GUIDE.md)**　·　[接口与数据口径](docs/INTERFACES.md)　·　[构建与验证](docs/BUILD.md)
 
@@ -26,11 +26,15 @@
 
 当前源码的二次元模式使用[12 款社区头像](docs/images/appearance-portraits.png)。GPT、ChatGPT 和 Codex 共用白龙娘。角色署名和非商业使用条件见[第三方说明](licenses/NOTICE.txt)。
 
-### 2.4.0 GPT 重置预测
+### 2.4.1 GPT 重置预测
 
-在 **概览 → 额度概览** 或 **额度** 页点 **GPT 重置预测**，查看 [WhenReset 重置雷达](https://whenreset.uk/) 的公开动态、下一次重置或发卡的候选时间和预测依据。未连接账户也可以从欢迎页打开。仅在打开或手动刷新时读取公开数据，不发送账户或用量。预测不改变个人额度倒计时，详见[使用说明](USER_GUIDE.md#gpt-重置预测)。
+在 **概览 → 额度概览** 或 **额度** 页点 **GPT 重置预测**，未连接账户时也可从欢迎页打开。摘要优先显示已公布的排期，没有排期时显示可用的预测时间或概率。查询不发送账户或用量，预测不改变个人额度倒计时。详见[使用说明](USER_GUIDE.md#gpt-重置预测)。
 
-<img src="docs/images/reset-radar.png" width="280" alt="Codex 重置雷达，离线演示数据。">
+<img src="docs/images/reset-forecast.png" width="280" alt="GPT 重置预测摘要，离线演示数据。">
+
+### 2.4.0 DeepSeek 参考估价
+
+在 **概览 → 用量分布 → 工具** 中查看 Dsh 的 DeepSeek 参考价。第三方渠道优先匹配完整模型 ID 的自定义单价，参考金额不代表实付费用。详见[费用说明](USER_GUIDE.md#4-读懂额度与缓存)。
 
 ### 2.3.0 额度账户自定义排序
 
@@ -153,4 +157,4 @@ CodingPass 查询与图标适配自 ZC-TigerRoot 的 CodingPass 0.1.0 插件。V
 
 二次元头像来自 [ZipZipPipe 的第一组立绘](https://www.bilibili.com/opus/1233069202138464289)和[第二组立绘](https://www.bilibili.com/opus/1236803362705375305)，以及甶丶的 [MiMo](https://github.com/lmy414/ai-girl-stickers/issues/35) 和[阶跃星辰](https://github.com/lmy414/ai-girl-stickers/issues/19)。DeepSeek 鲸鱼娘原型由上善无形创作，ZipZipPipe 设计女仆版，遵循 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans)。这些插画及截图中的对应部分不适用代码的 MIT 许可。
 
-项目代码保留 MIT 许可，详见 [LICENSE](LICENSE)、[上游版权声明](licenses/TokenMonitor-MIT.txt)、[CodingPass 许可](licenses/CodingPass-MIT.txt)、[WhenReset 许可](licenses/WhenReset-MIT.txt)、[Manrope 字体许可](licenses/Manrope-OFL.txt) 和 [第三方说明](licenses/NOTICE.txt)。
+项目代码保留 MIT 许可，详见 [LICENSE](LICENSE)、[上游版权声明](licenses/TokenMonitor-MIT.txt)、[CodingPass 许可](licenses/CodingPass-MIT.txt)、[Manrope 字体许可](licenses/Manrope-OFL.txt) 和 [第三方说明](licenses/NOTICE.txt)。

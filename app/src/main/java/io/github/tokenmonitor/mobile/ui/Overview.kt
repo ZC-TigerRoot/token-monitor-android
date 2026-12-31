@@ -85,7 +85,7 @@ internal fun Welcome(now: Long, connect: () -> Unit, direct: () -> Unit, sample:
         Spacer(Modifier.height(6.dp))
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             TextButton(onClick = sample) { Text("先看离线演示", color = colors.onSurfaceVariant) }
-            ResetRadarButton(now, demo = false)
+            ResetForecastButton(now, demo = false)
             TextButton(onClick = updates) { Text("检查更新", color = colors.onSurfaceVariant) }
         }
         Spacer(Modifier.height(16.dp))
@@ -151,7 +151,7 @@ internal fun Overview(data: Saved, now: Long, demo: Boolean, connect: () -> Unit
                 FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("额度概览", fontSize = 18.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.align(Alignment.CenterVertically))
-                    ResetRadarButton(now, demo)
+                    ResetForecastButton(now, demo)
                     TextButton(onClick = { page(Page.QUOTA) }, contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp),
                         modifier = Modifier.heightIn(min = 34.dp).align(Alignment.CenterVertically)) {
                         Text("全部额度", fontSize = 13.sp)

@@ -10,13 +10,12 @@ APK 从相同标签下载，文件跳转仅接受指定的 GitHub HTTPS 附件�
 
 正式版的前台检查与 WorkManager 共用检查记录，自动检查成功后 24 小时内复用结果。失败后自动重试至少间隔 1 小时，手动检查不受此限制。更新偏好和公开版本信息与账户数据分开保存。小米组件进程不启动更新检查。
 
-## GPT 重置预测（WhenReset）
+## GPT 重置预测（Codex Resets）
 
-从欢迎页、概览或额度页打开雷达、手动刷新时，独立的 [WhenReset.kt](../app/src/main/java/io/github/tokenmonitor/mobile/network/WhenReset.kt) 仅请求 [公开 JSON](https://whenreset.uk/api/radar.json)（HTTPS GET，不跟随重定向，上限 2 MiB）。不传递 Hub、账户、令牌或用量；站点能看到 IP 和应用版本等常规请求信息。响应只在打开的面板中使用，不加入连接缓存、后台任务或提醒。离线演示不发请求。另行点按链接才打开固定原站或指定账号的 HTTPS 原帖。
+与[桌面版](https://github.com/Javis603/token-monitor/blob/main/src/electron/providers/codex/resetForecast.js)使用同一第三方公开接口。[CodexResets.kt](../app/src/main/java/io/github/tokenmonitor/mobile/network/CodexResets.kt) 仅向 [`codex-resets.com/api/v1/status`](https://codex-resets.com/api/v1/status) 发送 HTTPS GET，不跟随重定向，响应上限 256 KiB。不传递 Hub 地址、账户、令牌或用量；站点能看到 IP 和应用版本等常规请求信息。
 
-- 接受 `version=1`、`account.username=thsottiaux` 和至多 1000 条事件。按 `publishedAt` 逆序排列，按 `id` 去重，略去 `dismissed`。同步时效取 `sync.lastSuccessAt` 而非手机请求时间；状态异常、时间缺失、超过 1 小时或超前超过 1 分钟时提示延迟。
-- [预测逻辑](../app/src/main/java/io/github/tokenmonitor/mobile/model/ResetRadar.kt) 参考 [WhenReset 1.0.3](https://github.com/zack6116/obsidian-whenreset/blob/f9d0121417e756c4c47e93bef2c49cc86631d0c0/src/model.ts)。先取尚未确认且 `resetAt` 在未来的最近一项 `scheduled`。其次在最近一次确认之后、7 天内的候选原文里匹配星期提示，按美国太平洋时间和夏令时匹配同星期几的历史重置时刻，保留最多两项未来时刻及当日窗口截止时间。
-- 无上述依据时，只用已发布的 `completed` 重置和发卡记录，按 `occurrenceId`（缺失时用 `id`）保留最新一次。至少 5 个正间隔才估算。将长于当前等待时长的间隔升序排列，按从零起算的 `floor((n-1) × p)` 取第 25、50、75 分位，加到最近一次确认时间并去重。无可用间隔时不生成时间。一般积极信号、预告和待核实消息均不算确认；时间走过也不生成确认事件。
+- [摘要](../app/src/main/java/io/github/tokenmonitor/mobile/model/ResetForecast.kt) 优先取 `scheduled_reset` 的排期，其次取有效 `active_watch` 的预测时间或概率。上次重置取自 `latest_reset`；重置类型只识别 `regular` 和 `banked`。不展示原帖、不自行推算时间，也不修改个人额度窗口。
+- 打开摘要时按需查询，成功结果在内存中复用最多 15 分钟。请求超时为 6 秒；失败后 30 秒内复用错误状态，有上次结果时会明确标注。手动刷新跳过缓存。信号有效期只用于判断预测是否过期，不当作重置时间；排期已过也不推断重置已完成。离线演示不联网，不在后台轮询。
 
 ## Hub
 

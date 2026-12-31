@@ -116,7 +116,7 @@ internal fun Quotas(data: Saved, now: Long, demo: Boolean, pin: (Pin?) -> Unit,
                         Text(if (panelOpen) "返回详情" else "可用性 · ${groups.size}", fontSize = 13.sp)
                     }
                 }
-                ResetRadarButton(now, demo)
+                ResetForecastButton(now, demo)
                 if (entries.isNotEmpty()) {
                     TextButton(onClick = { sorting = true }, contentPadding = PaddingValues(horizontal = 6.dp)) {
                         Glyph(R.drawable.ic_tune, size = 15.dp, tint = colors.primary)

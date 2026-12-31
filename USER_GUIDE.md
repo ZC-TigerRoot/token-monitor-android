@@ -1,16 +1,16 @@
 # Token Monitor 安卓版使用说明
 
-2.4.0 新增 [GPT 重置预测](#gpt-重置预测)，并在工具行显示 [DeepSeek 参考估价](#4-读懂额度与缓存)。可以[长按拖动调整额度账户顺序](#选择账户并判断够不够用)，也可[更新凭据或删除账户](#更新凭据或删除直查账户)。通知、额度预测、预算、隐私模式和月报导出见[第 8 节](#8-监控预算和报告)。
+2.4.1 的 [GPT 重置预测](#gpt-重置预测) 与桌面版使用同一数据源，直接显示重置摘要。可以[长按拖动调整额度账户顺序](#选择账户并判断够不够用)，也可[更新凭据或删除账户](#更新凭据或删除直查账户)。通知、额度预测、预算、隐私模式和月报导出见[第 8 节](#8-监控预算和报告)。
 
 ## 1. 安装并预览
 
-- Android 8.0 及以上设备可安装 [2.4.0 通用版 APK](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.4.0/TokenMonitor-2.4.0.apk)。小米、Redmi 和 POCO 手机也建议先使用通用版。无需 Google Play 服务。
-- **已装 1.1.x 至 2.3.1 正式版可直接覆盖安装 2.4.0，无需卸载。** 两款安装包的包名和签名相同，选装其一。若已使用小米专属卡片，请安装 [2.4.0 小米实验版 APK](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.4.0/TokenMonitor-2.4.0-xiaomi-experimental.apk)，以保留专属卡片。调试版的连接和桌面组件与正式版分开保存。
+- Android 8.0 及以上设备可安装 [2.4.1 通用版 APK](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.4.1/TokenMonitor-2.4.1.apk)。小米、Redmi 和 POCO 手机也建议先使用通用版。无需 Google Play 服务。
+- **已装 1.1.x 至 2.4.0 正式版可直接覆盖安装 2.4.1，无需卸载。** 两款安装包的包名和签名相同，选装其一。若已使用小米专属卡片，请安装 [2.4.1 小米实验版 APK](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.4.1/TokenMonitor-2.4.1-xiaomi-experimental.apk)，以保留专属卡片。调试版的连接和桌面组件与正式版分开保存。
 - **已装 1.0.0 时请保留旧版。** 从 1.1.0 起使用新包名和签名，桌面名称为「Token Monitor Android」。可与旧版并存，需要重新连接 Hub、授权账户并添加新版小组件。旧版的凭据、历史和桌面设置不会自动迁移。
 - 第一次打开时，可以选择 **先看离线演示**。演示使用虚构数据，不访问服务器，也不会把示例数据写进桌面组件。
 - 点击右上角 **退出演示**，随后按需要连接同步服务器、添加直查账户，或者两个都用。
 
-安装前可核对 [SHA256SUMS.txt](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.4.0/SHA256SUMS.txt) 和[正式签名证书摘要](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.4.0/CERTIFICATE.txt)。更新同一正式包时需沿用原签名。卸载会清除本机凭据、缓存、组件设置和本机额度记录。
+安装前可核对 [SHA256SUMS.txt](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.4.1/SHA256SUMS.txt) 和[正式签名证书摘要](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.4.1/CERTIFICATE.txt)。更新同一正式包时需沿用原签名。卸载会清除本机凭据、缓存、组件设置和本机额度记录。
 
 ### 应用更新
 
@@ -248,12 +248,13 @@ Cookie 代表本人登录状态，权限可能很高。只在自己信任的设�
 
 ### GPT 重置预测
 
-在 **概览 → 额度概览** 或 **额度** 页点 **GPT 重置预测** 打开 [Codex 重置雷达](https://whenreset.uk/)。未连接账户或 Hub 时，欢迎页也有入口。离线演示只显示[虚构示例](docs/images/reset-radar.png)，不联网。
+在 **概览 → 额度概览** 或 **额度** 页点 **GPT 重置预测**，直接查看一张摘要卡片。未连接账户或 Hub 时，欢迎页也有入口。离线演示只显示[虚构示例](docs/images/reset-forecast.png)，不联网。
 
-- **已预告** 表示雷达记录了具体时间；**待核实** 表示公开消息仅给出了线索。没有明确时间时，应用会用过去已确认的重置和发卡间隔做**历史估算**。点 **预测依据** 可查看算法说明。第 25、50、75 分位是从早到晚的候选时间，不是发生概率。
-- **公开动态** 可筛选重置、发卡和已确认的消息。按手机时区显示，记录时间是发帖时间，不一定是到账时间。可点 **查看原帖** 或 **打开原站** 核对。倒计时归零不算确认，发卡也不等于已使用重置券。
-- 雷达是第三方公开信息，不是个人 5 小时或每周窗口。个人额度、重置时间及重置券以账户读数为准。雷达不参与账户排序、提醒、桌面组件或导出。
-- 打开面板或点右上角刷新图标时才会读取公开数据，不携带账户信息。**同步延迟** 表示来源同步异常、时间未知或数据不够新。刷新失败时，面板会保留本次打开后上一次成功读取的内容。关闭后不在后台轮询。
+- **已排期** 表示下次重置已有公开安排。若显示 **排期已过，待确认**，不表示额度已经恢复。
+- **检测到信号** 时，卡片会显示 [Codex Resets](https://codex-resets.com/) 提供的预测时间或概率。显示 **当前没有重置信号** 时，手机不会根据历史记录自行推算。
+- **上次重置** 显示最近一次重置时间。时间均按手机时区显示；有类型信息时会标明常规重置（Regular）或备用重置额度（Banked）。
+- 这是第三方对全局重置的预测，不是个人账户的倒计时。个人 5 小时和每周额度、重置时间及重置券以账户读数为准。
+- 打开时可复用最近 15 分钟内的有效摘要，点刷新图标可立即重新查询。刷新失败时，若有上次结果会保留并标注。请求不携带账户信息，关闭后不在后台轮询。
 
 ### 首页和隐私
 
