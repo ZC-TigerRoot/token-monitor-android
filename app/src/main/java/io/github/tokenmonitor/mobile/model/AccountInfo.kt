@@ -1,6 +1,7 @@
 package io.github.tokenmonitor.mobile.model
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 @Serializable
 data class ResetGrant(
@@ -59,6 +60,7 @@ data class HubPreferences(
     val grouping: String = "off",
     val pricing: List<ModelPrice> = emptyList(),
     val accounts: Map<String, SharedAccounts> = emptyMap(),
+    @Transient val hideCosts: Boolean = false,
 ) {
     fun present(rows: List<Account>): List<Account> {
         if (accounts.isEmpty()) return rows

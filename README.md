@@ -2,13 +2,15 @@
 
 [Token Monitor](https://github.com/Javis603/token-monitor) 的独立安卓客户端，支持 Android 8.0（API 26）及以上。使用 Kotlin、Jetpack Compose、WorkManager 和 Android AppWidget 编写。手机可连接原有 Hub、直接查询服务商额度，也可同时启用两种数据源。无需修改电脑端或部署额外中转服务。
 
-**[下载通用版 APK · 2.3.0](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.3.0/TokenMonitor-2.3.0.apk)**　·　[小米实验版 APK · 2.3.0](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.3.0/TokenMonitor-2.3.0-xiaomi-experimental.apk)　·　[版本说明和全部附件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/tag/v2.3.0)　·　[SHA-256 校验文件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.3.0/SHA256SUMS.txt)
+**[下载通用版 APK · 2.3.1](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.3.1/TokenMonitor-2.3.1.apk)**　·　[小米实验版 APK · 2.3.1](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.3.1/TokenMonitor-2.3.1-xiaomi-experimental.apk)　·　[版本说明和全部附件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/tag/v2.3.1)　·　[SHA-256 校验文件](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.3.1/SHA256SUMS.txt)
 
-**已安装 2.1.x 或 2.2.0 正式版的用户，可在「设置 → 关于 → 应用更新」检查并安装 2.3.0。** 使用 1.1.x 至 2.0.0 正式版时，请手动下载对应的安装包覆盖升级，无需卸载。
+**已安装 2.1.0 至 2.3.0 正式版的用户，可在「设置 → 关于 → 应用更新」检查并安装 2.3.1。** 使用 1.1.x 至 2.0.0 正式版时，请手动下载对应的安装包覆盖升级，无需卸载。
 
 两款安装包选装其一。大多数用户可选通用版，包括小米、Redmi 和 POCO 用户。若已使用小米专属卡片，请继续安装小米实验版。两款均可在 **设置 → 桌面小组件** 添加安卓原生 2×2 和 4×2 卡片。尚未在澎湃 OS 真机验证。
 
-1.0.0 和调试版与 2.3.0 正式版使用不同的包名。可保留旧版，在「Token Monitor Android」中重新连接账户和 Hub 并添加小组件。不同包名之间的数据不会自动迁移。
+1.0.0 和调试版与 2.3.1 正式版使用不同的包名。可保留旧版，在「Token Monitor Android」中重新连接账户和 Hub 并添加小组件。不同包名之间的数据不会自动迁移。
+
+**2.3.1 修复 DeepSeek 有用量但不显示估价的问题。** Hub 缺少模型金额时，手机优先按完整模型 ID 匹配自定义价格；支持的 Flash 和 V4 Pro 模型也可按公开价显示参考区间。参考价单独列出，不代表第三方实付。详见[费用说明](USER_GUIDE.md#4-读懂额度与缓存)。
 
 **[安装、连接与澎湃 OS 桌面使用说明](USER_GUIDE.md)**　·　[接口与数据口径](docs/INTERFACES.md)　·　[构建与验证](docs/BUILD.md)
 

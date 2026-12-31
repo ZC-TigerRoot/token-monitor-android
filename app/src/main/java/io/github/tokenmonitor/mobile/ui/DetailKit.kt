@@ -169,6 +169,9 @@ internal fun UsageCard(usage: Usage, active: Long? = null, calls: Long? = null) 
         StatPair("Token 用量" to compact(usage.tokens), "估算费用" to cost(usage.cost, usage.unpriced, true))
         Spacer(Modifier.height(8.dp))
         DataLine("合计 Token", grouped(usage.tokens))
+        usage.models.referenceSubtotal()?.let {
+            DataLine("DeepSeek 参考（未计入合计）", it.range)
+        }
         if (usage.unpriced > 0) DataLine("未定价 Token", grouped(usage.unpriced))
         active?.let { DataLine("活跃时间", durationText(it)) }
         calls?.let { DataLine("计费调用", grouped(it)) }
@@ -181,6 +184,11 @@ internal fun UsageCard(usage: Usage, active: Long? = null, calls: Long? = null) 
 internal fun RowDetails(row: Breakdown) {
     DataLine("Token 用量", grouped(row.tokens))
     row.cost?.let { DataLine("估算费用", cost(it, row.unpriced)) }
+    row.reference?.let {
+        DataLine("参考估价", it.range)
+        if (it.tokens != row.tokens) DataLine("参考价覆盖 Token", grouped(it.tokens))
+        Caption(it.explanation)
+    }
     if (row.unpriced > 0) DataLine("未定价 Token", grouped(row.unpriced))
     row.messages?.let { DataLine("计费调用", grouped(it)) }
     row.parts?.let { PartsChart(it) }

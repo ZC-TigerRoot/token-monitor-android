@@ -30,7 +30,7 @@ internal fun Saved.privateView(): Saved {
 internal fun Window.masked() = copy(remaining = null, used = null, limit = null, currency = "", detail = "")
 
 private fun Usage.masked(): Usage {
-    fun List<Breakdown>.safe() = map { it.copy(cost = null, unpriced = 0) }
+    fun List<Breakdown>.safe() = map { it.copy(cost = null, unpriced = 0, reference = null) }
     return copy(cost = null, unpriced = 0, clients = clients.safe(), models = models.safe(),
         clientModels = clientModels.mapValues { it.value.safe() })
 }
@@ -38,7 +38,7 @@ private fun Usage.masked(): Usage {
 private fun HubUsage.masked() = copy(
     today = today.masked(), month = month?.masked(), allTime = allTime?.masked(),
     deviceCount = deviceCount ?: devices.size, devices = emptyList(), privateData = null,
-    preferences = HubPreferences(), historyWarning = if (historyWarning.isEmpty()) "" else "历史记录不完整",
+    preferences = HubPreferences(hideCosts = true), historyWarning = if (historyWarning.isEmpty()) "" else "历史记录不完整",
     days = days.map { it.copy(usage = it.usage.masked()) },
     months = months.map { it.copy(usage = it.usage.masked()) },
     summary = summary?.copy(totalCost = null, unpriced = 0),

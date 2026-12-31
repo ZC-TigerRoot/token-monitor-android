@@ -62,7 +62,7 @@ internal fun History(
                 }
             }
         }
-        result?.withAliases(hub.preferences)
+        result?.presentModels(hub.preferences)
     }
     val warning = when {
         server.error.isNotBlank() -> "服务器未更新，显示最后同步的记录"
@@ -95,12 +95,15 @@ internal fun History(
     }
 }
 
-private fun HistoryReport.withAliases(prefs: HubPreferences): HistoryReport {
-    if (prefs.aliases.isEmpty() && prefs.grouping == "off") return this
-    val ids = (days.flatMap { it.usage.models } + months.flatMap { it.usage.models }).map { it.name }
+private fun HistoryReport.presentModels(prefs: HubPreferences): HistoryReport {
+    if (prefs.hideCosts) return this
+    val ids = if (prefs.grouping == "off") emptyList()
+        else (days.flatMap { it.usage.models } + months.flatMap { it.usage.models }).map { it.name }
     val names = ModelNames(prefs, ids)
-    return copy(days = days.map { it.copy(usage = names.apply(it.usage)) },
-        months = months.map { it.copy(usage = names.apply(it.usage)) },
+    val pricing = DeepSeekPricing(prefs)
+    fun show(usage: Usage) = names.apply(pricing.apply(usage))
+    return copy(days = days.map { it.copy(usage = show(it.usage)) },
+        months = months.map { it.copy(usage = show(it.usage)) },
         summary = summary?.copy(favoriteModel = names.resolve(summary.favoriteModel)))
 }
 

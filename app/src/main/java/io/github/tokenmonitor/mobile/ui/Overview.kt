@@ -119,6 +119,10 @@ internal fun Overview(data: Saved, now: Long, demo: Boolean, connect: () -> Unit
     val server = data.server
     val readings = data.readings
     val budgets = data.budgets(now)
+    val usage = hub?.let {
+        val raw = it.period(periodKeys[period])
+        remember(raw, it.preferences) { raw?.presentModels(it.preferences) }
+    }
     val visible = data.options.panels.filter {
         when (it) {
             Panel.TASKS -> hub != null && server?.source?.publicStats == false
@@ -131,7 +135,6 @@ internal fun Overview(data: Saved, now: Long, demo: Boolean, connect: () -> Unit
     val card: @Composable (Panel) -> Unit = { slot ->
         when (slot) {
             Panel.TOTAL -> if (hub != null) {
-                val usage = listOf(hub.today, hub.month, hub.allTime)[period]
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     Hero(hub, period, usage, maxWidth >= 440.dp, { period = it }) { page(Page.HISTORY) }
                 }
@@ -172,11 +175,9 @@ internal fun Overview(data: Saved, now: Long, demo: Boolean, connect: () -> Unit
             Panel.BREAKDOWN -> {
                 if (hub != null) {
                     val key = listOf("today", "month", "allTime")[period]
-                    val usage = listOf(hub.today, hub.month, hub.allTime)[period]
                     val devices = hub.devices.mapNotNull { row -> row.periods[key]?.let { Pair(row, it) } }
                     if (usage != null) {
-                        val shown = remember(usage, hub.preferences) { usage.models.modelNames(hub.preferences).apply(usage) }
-                        BreakdownPanel(shown, devices)
+                        BreakdownPanel(usage, devices)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Secondary("用量拆分", Modifier.weight(1f)) { details(DetailTab.USAGE, key) }
                             if (server?.source?.publicStats == false)
@@ -252,6 +253,10 @@ private fun Hero(hub: HubUsage, period: Int, usage: Usage?, roomy: Boolean, sele
                 Glyph(R.drawable.ic_screen, size = 13.dp, tint = palette.muted)
                 Text(" ${hub.deviceCount ?: hub.devices.size} 台设备", fontSize = 12.sp, color = palette.muted)
             }
+        }
+        usage?.models?.referenceSubtotal()?.let {
+            Text("DeepSeek 参考 ${it.range}（未计入合计）", color = palette.muted,
+                fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
         }
         val end = LocalDate.parse(hub.date)
         val week = remember(hub) {
@@ -399,7 +404,7 @@ internal fun BreakdownPanel(
                         val note = if (device == null) grouped(row.tokens) + " Token"
                             else listOf(device.platform, if (device.stale) "上报已过期" else "已上报").filter { it.isNotBlank() }.joinToString(" · ")
                         Text(note, fontSize = 11.sp, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
-                        if (row.cost != null) Text(cost(row.cost, row.unpriced), fontSize = 11.sp, color = colors.onSurfaceVariant)
+                        row.costLabel()?.let { Text(it, fontSize = 11.sp, color = colors.onSurfaceVariant) }
                     }
                 }
             }

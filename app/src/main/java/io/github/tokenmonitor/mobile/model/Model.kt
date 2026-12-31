@@ -80,6 +80,8 @@ data class Breakdown(
     val name: String, val tokens: Long, val cost: Double? = null,
     val unpriced: Long = 0, val parts: TokenParts? = null, val timing: Timing? = null,
     val messages: Long? = null,
+    // A local comparison, never a reported charge or a persisted price.
+    @Transient val reference: PriceReference? = null,
 )
 
 @Serializable

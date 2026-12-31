@@ -134,7 +134,7 @@ private fun DetailResults(
     live: List<LiveTask> = emptyList(),
 ) {
     when (tab) {
-        DetailTab.SESSIONS -> Sessions(details, now, live)
+        DetailTab.SESSIONS -> Sessions(details, now, live, prefs)
         DetailTab.PROJECTS -> Projects(details, prefs)
         DetailTab.USAGE -> if (usage == null) Box(Modifier.padding(18.dp)) { Notice("该周期暂无用量。") }
             else UsageDetails(usage, prefs)
@@ -147,7 +147,7 @@ private fun SessionRecord.matches(value: String) = value.isBlank() ||
     models.any { it.name.contains(value, true) }
 
 @Composable
-private fun Sessions(details: PeriodDetails, now: Long, live: List<LiveTask>) {
+private fun Sessions(details: PeriodDetails, now: Long, live: List<LiveTask>, prefs: HubPreferences) {
     // These values may contain a private title. Never put them in a saved-state Bundle.
     var search by remember { mutableStateOf("") }
     var order by rememberSaveable { mutableIntStateOf(0) }
@@ -209,7 +209,7 @@ private fun Sessions(details: PeriodDetails, now: Long, live: List<LiveTask>) {
         }
     })
     picked?.let { key -> records.find { it.key == key.first && it.deviceId == key.second }?.let {
-        SessionSheet(it, now, label(it)) { picked = null }
+        SessionSheet(it, now, label(it), prefs) { picked = null }
     } }
 }
 
@@ -255,7 +255,7 @@ private fun Projects(details: PeriodDetails, prefs: HubPreferences) {
         DetailSheet("项目明细", { open = null }) {
             Text(row.label, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             UsageCard(row.usage)
-            BreakdownPanel(row.usage.models.modelNames(prefs).apply(row.usage))
+            BreakdownPanel(row.usage.presentModels(prefs))
             val unknown = row.usage.tokens - row.usage.models.sumOf { it.tokens }
             if (unknown > 0) Caption("另有 ${grouped(unknown)} Token 未提供模型归属。")
         }
@@ -264,9 +264,9 @@ private fun Projects(details: PeriodDetails, prefs: HubPreferences) {
 
 @Composable
 private fun UsageDetails(usage: Usage, prefs: HubPreferences) {
-    val shown = remember(usage, prefs) { usage.models.modelNames(prefs).apply(usage) }
+    val shown = remember(usage, prefs) { usage.presentModels(prefs) }
     var by by rememberSaveable { mutableIntStateOf(0) }
-    var picked by remember { mutableStateOf<Breakdown?>(null) }
+    var picked by remember(by) { mutableStateOf<String?>(null) }
     val rows = if (by == 0) shown.clients else shown.models
     AdaptiveFeed(first = {
         item { UsageCard(shown) }
@@ -276,13 +276,13 @@ private fun UsageDetails(usage: Usage, prefs: HubPreferences) {
         if (rows.isEmpty()) item { Notice("服务器未提供这项明细。") }
         items(rows) { row ->
             val label = if (by == 0) displayName(row.name) else row.name
-            CardBody(Modifier.clip(shape).clickable { picked = row }, padding = 14.dp) {
+            CardBody(Modifier.clip(shape).clickable { picked = row.name }, padding = 14.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Logo(if (by == 0) row.name else "model", 32.dp, model = if (by == 1) row.name else null)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(label, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Caption(listOfNotNull(row.cost?.let { cost(it, row.unpriced) },
+                        Caption(listOfNotNull(row.costLabel(),
                             row.timing?.perSecond?.let { "${rate(it)} tok/s" },
                             row.parts?.hitPercent?.let { "命中 ${percent(it)}" }).joinToString(" · "))
                     }
@@ -292,7 +292,7 @@ private fun UsageDetails(usage: Usage, prefs: HubPreferences) {
             }
         }
     })
-    picked?.let { row ->
+    rows.find { it.name == picked }?.let { row ->
         DetailSheet(if (by == 0) "工具用量" else "模型用量", { picked = null }) {
             CardBody {
                 Text(if (by == 0) displayName(row.name) else row.name, fontWeight = FontWeight.Bold)

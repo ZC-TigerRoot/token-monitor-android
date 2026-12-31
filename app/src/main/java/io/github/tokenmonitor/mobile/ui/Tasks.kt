@@ -49,7 +49,7 @@ internal fun TaskPanel(data: Saved, now: Long, openSessions: () -> Unit) {
             modifier = Modifier.padding(top = 6.dp))
         tasks.take(if (expanded) tasks.size else 3).forEachIndexed { i, task ->
             if (i > 0) HorizontalDivider(color = colors.outlineVariant)
-            TaskLine(task, now = now)
+            TaskLine(task, now = now, prefs = data.hub?.preferences)
         }
         if (tasks.size > 3) TextButton(onClick = { expanded = !expanded }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
             Text(if (expanded) "收起任务" else "查看全部 ${tasks.size} 个会话")
@@ -71,7 +71,7 @@ internal fun TaskPanel(data: Saved, now: Long, openSessions: () -> Unit) {
 }
 
 @Composable
-internal fun TaskLine(task: LiveTask, dense: Boolean = false, now: Long) {
+internal fun TaskLine(task: LiveTask, dense: Boolean = false, now: Long, prefs: HubPreferences? = null) {
     val session = task.session
     var expanded by remember(session?.key, task.client, task.device) { mutableStateOf(false) }
     val tint = when (task.status) {
@@ -114,11 +114,12 @@ internal fun TaskLine(task: LiveTask, dense: Boolean = false, now: Long) {
             }
         }
     }
-    if (expanded && session != null) SessionSheet(session, now, task.status.label) { expanded = false }
+    if (expanded && session != null) SessionSheet(session, now, task.status.label, prefs) { expanded = false }
 }
 
 @Composable
-internal fun SessionSheet(row: SessionRecord, now: Long, status: String?, close: () -> Unit) {
+internal fun SessionSheet(row: SessionRecord, now: Long, status: String?, prefs: HubPreferences?, close: () -> Unit) {
+    val models = remember(row, prefs) { prefs?.let { DeepSeekPricing(it).sessionModels(row) } ?: row.models }
     DetailSheet("会话详情", close) {
         CardBody {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -162,9 +163,9 @@ internal fun SessionSheet(row: SessionRecord, now: Long, status: String?, close:
             if (row.tokens == null && row.parts == null && row.cost == null && row.timing == null)
                 Caption("该会话未上报用量明细")
         }
-        if (row.models.isNotEmpty()) {
+        if (models.isNotEmpty()) {
             Section("模型用量")
-            row.models.forEach { model -> CardBody {
+            models.forEach { model -> CardBody {
                 Text(model.name, fontWeight = FontWeight.SemiBold)
                 RowDetails(model)
             } }

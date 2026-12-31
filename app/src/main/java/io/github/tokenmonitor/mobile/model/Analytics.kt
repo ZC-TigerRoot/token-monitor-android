@@ -53,8 +53,13 @@ fun mergeRows(rows: List<Breakdown>): List<Breakdown> = rows.groupBy { it.name }
         bucket.sumOf { it.parts?.unknown ?: 0 }, bucket.sumKnown { it.parts?.reasoning }) else null
     val duration = time.sumOf { it.durationMs }
     val timing = if (duration > 0) Timing(duration, time.sumKnown { it.output }, time.sumKnown { it.tokens }) else null
-    Breakdown(key, bucket.sumOf { it.tokens }, bucket.mapNotNull { it.cost }.takeIf { it.size == bucket.size }?.sum(),
-        bucket.sumOf { it.unpriced }, parts, timing, bucket.sumKnown { it.messages })
+    val reference = bucket.referenceSubtotal()
+    val costs = bucket.mapNotNull { it.cost }
+    // A reference-only route must not hide a paid sibling under the same display alias.
+    val partial = reference != null && costs.isNotEmpty() && costs.size < bucket.size
+    val known = costs.takeIf { partial || it.size == bucket.size }?.sum()
+    val unpriced = bucket.sumOf { if (partial && it.cost == null) it.tokens else it.unpriced }
+    Breakdown(key, bucket.sumOf { it.tokens }, known, unpriced, parts, timing, bucket.sumKnown { it.messages }, reference)
 }.sortedByDescending { it.tokens }
 
 fun List<Usage>.combined(): Usage {

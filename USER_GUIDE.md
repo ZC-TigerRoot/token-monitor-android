@@ -1,16 +1,16 @@
 # Token Monitor 安卓版使用说明
 
-2.3.0 支持[长按拖动调整额度账户顺序](#选择账户并判断够不够用)。已有账户可[更新凭据或删除](#更新凭据或删除直查账户)。通知、额度预测、预算、隐私模式和月报导出见[第 8 节](#8-监控预算和报告)。
+2.3.1 增加 [DeepSeek 参考估价](#4-读懂额度与缓存)。可以[长按拖动调整额度账户顺序](#选择账户并判断够不够用)，也可[更新凭据或删除账户](#更新凭据或删除直查账户)。通知、额度预测、预算、隐私模式和月报导出见[第 8 节](#8-监控预算和报告)。
 
 ## 1. 安装并预览
 
-- Android 8.0 及以上设备可安装 [2.3.0 通用版 APK](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.3.0/TokenMonitor-2.3.0.apk)。小米、Redmi 和 POCO 手机也建议先使用通用版。无需 Google Play 服务。
-- **已装 1.1.x 至 2.2.0 正式版可直接覆盖安装 2.3.0，无需卸载。** 两款安装包的包名和签名相同，选装其一。若已使用小米专属卡片，请安装 [2.3.0 小米实验版 APK](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.3.0/TokenMonitor-2.3.0-xiaomi-experimental.apk)，以保留专属卡片。调试版的连接和桌面组件与正式版分开保存。
+- Android 8.0 及以上设备可安装 [2.3.1 通用版 APK](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.3.1/TokenMonitor-2.3.1.apk)。小米、Redmi 和 POCO 手机也建议先使用通用版。无需 Google Play 服务。
+- **已装 1.1.x 至 2.3.0 正式版可直接覆盖安装 2.3.1，无需卸载。** 两款安装包的包名和签名相同，选装其一。若已使用小米专属卡片，请安装 [2.3.1 小米实验版 APK](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.3.1/TokenMonitor-2.3.1-xiaomi-experimental.apk)，以保留专属卡片。调试版的连接和桌面组件与正式版分开保存。
 - **已装 1.0.0 时请保留旧版。** 从 1.1.0 起使用新包名和签名，桌面名称为「Token Monitor Android」。可与旧版并存，需要重新连接 Hub、授权账户并添加新版小组件。旧版的凭据、历史和桌面设置不会自动迁移。
 - 第一次打开时，可以选择 **先看离线演示**。演示使用虚构数据，不访问服务器，也不会把示例数据写进桌面组件。
 - 点击右上角 **退出演示**，随后按需要连接同步服务器、添加直查账户，或者两个都用。
 
-安装前可核对 [SHA256SUMS.txt](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.3.0/SHA256SUMS.txt) 和[正式签名证书摘要](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.3.0/CERTIFICATE.txt)。更新同一正式包时需沿用原签名。卸载会清除本机凭据、缓存、组件设置和本机额度记录。
+安装前可核对 [SHA256SUMS.txt](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.3.1/SHA256SUMS.txt) 和[正式签名证书摘要](https://github.com/ZC-TigerRoot/token-monitor-android/releases/download/v2.3.1/CERTIFICATE.txt)。更新同一正式包时需沿用原签名。卸载会清除本机凭据、缓存、组件设置和本机额度记录。
 
 ### 应用更新
 
@@ -141,6 +141,7 @@ Cookie 代表本人登录状态，权限可能很高。只在自己信任的设�
 - **账户详情** 按可用字段显示重置券、积分到期日、现金与赠送余额、搜索和网页抓取费用、请求量及耗时。券过期后请刷新读数。手机不会消耗重置券、充值或发起续费。
 - **每日记录** 从手机首次读到具备稳定标识的账户起，保留最近 14 个自然日各日最后一次有效读数。重置、充值、套餐变化都可能改变余额，应用不会根据余额差推算日消费。桌面端本地额度历史无法从 Hub 补回。
 - **费用** 是 Hub 的美元估算，可能与服务商账单不同。`≥` 表示只统计了有价格或有费用数据的部分。`—` 代表缺少数据或当前窗口已过重置时间。服务器没有提供某一天时显示“无记录”。
+- **DeepSeek 参考估价**：在 **明细 → 用量 → 模型明细** 点按模型查看依据。Hub 未提供模型金额且 Token 拆分完整时，手机优先按完整模型 ID 匹配电脑端同步的自定义单价。例如使用第三方时，给 `vendor/deepseek-v4.1-flash` 设置该渠道的单价，而不是只给 `deepseek-v4.1-flash` 设置。没有对应自定义价时，支持的 Flash 和 V4 Pro 模型按[公开美元价](https://api-docs.deepseek.com/quick_start/pricing/)显示空闲至高峰的参考区间。参考价不是第三方账单，不计入 Hub 合计、预算或导出。若不同渠道上报同一模型 ID，手机无法拆分各自的费用。
 - 在 **设置 → 刷新与桌面** 分别配置前台和后台刷新。私有 Hub 默认使用实时推送，断开或不支持时前台每 5 秒查询一次，也可改为 5 秒至 5 分钟定时查询或关闭。公开统计默认每 15 秒查询。手机直查默认每 5 分钟，最快每 30 秒，也可关闭。请求失败或遇到限流时会延长重试间隔。
 - 后台默认每 30 分钟尝试一次，可改为 15 分钟、1 小时、3 小时或关闭。应用进入前台时另检查超过 5 分钟的数据。安卓省电和联网策略可能推迟后台执行。应用退到后台时默认停止快速刷新。2.0.0 可以手动开启限时监控，让私有 Hub 继续同步任务。
 - 网络或认证异常时保留最后成功的记录，应用和组件会标记缓存及时间。已过重置或到期时间的额度需要重新查询。

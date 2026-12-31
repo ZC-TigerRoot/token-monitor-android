@@ -124,7 +124,7 @@ private fun DeviceSheet(device: Device, hub: HubUsage, now: Long, close: () -> U
         Segments(listOf("今日", "本月", "累计"), key, Modifier.fillMaxWidth()) { key = it }
         if (key == 0 && !info?.date.isNullOrEmpty()) Caption("采集端日期 ${info?.date}")
         if (usage != null) {
-            val shown = remember(usage, hub.preferences) { usage.models.modelNames(hub.preferences).apply(usage) }
+            val shown = remember(usage, hub.preferences) { usage.presentModels(hub.preferences) }
             UsageCard(shown)
             BreakdownPanel(shown)
         } else device.periods[periodKeys[key]]?.let { CardBody { RowDetails(it) } }
@@ -172,7 +172,7 @@ private fun SharedSettings(hub: HubUsage, demo: Boolean, repo: Repository, id: S
     val prefs = hub.preferences
     val behind = hub.privateData?.settingRevisions.orEmpty().any { (key, version) -> version != (prefs.revisions[key] ?: 0L) }
     DetailSheet("共享设置", close) {
-        Caption("读取电脑端的显示偏好。别名按组汇总，费用使用 Hub 已计算的金额。")
+        Caption("别名仅用于分组。DeepSeek 缺价时，优先按完整模型 ID 匹配自定义价格，参考估价不计入 Hub 合计。")
         if (!demo) {
             if (behind) Notice("共享设置版本有变化，当前显示已读到的内容。", warn = true)
             Secondary(if (busy) "正在读取…" else "重新读取共享设置", icon = R.drawable.ic_refresh) {

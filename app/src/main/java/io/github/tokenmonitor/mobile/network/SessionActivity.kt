@@ -13,7 +13,8 @@ internal fun String.singleLine() = replace(controls, " ").trim().take(160)
 internal fun sessionRecord(key: String, row: JsonObject, host: String, deviceId: String = ""): SessionRecord? {
     if (row.flag("archived") == true || row.flag("deleted") == true || row.flag("sourceDeleted") == true) return null
     val client = row.text("client").singleLine().ifEmpty { return null }
-    val models = breakdown(row.child("models"), row.child("modelCosts"), components = row.child("modelTokenComponents"))
+    val models = breakdown(row.child("models"), row.child("modelCosts"), row.child("modelUnpricedTokens"),
+        components = row.child("modelTokenComponents"))
     val model = row.text("latestModel").ifBlank { models.firstOrNull()?.name.orEmpty() }.singleLine()
     val title = row.text("title", "sessionTitle", "projectLabel").singleLine().ifBlank { displayName(client) }
     val total = row.count("totalTokens") ?: row.count("tokens")
