@@ -10,6 +10,14 @@ APK 从相同标签下载，文件跳转仅接受指定的 GitHub HTTPS 附件�
 
 正式版的前台检查与 WorkManager 共用检查记录，自动检查成功后 24 小时内复用结果。失败后自动重试至少间隔 1 小时，手动检查不受此限制。更新偏好和公开版本信息与账户数据分开保存。小米组件进程不启动更新检查。
 
+## GPT 重置预测（WhenReset）
+
+从欢迎页、概览或额度页打开雷达、手动刷新时，独立的 [WhenReset.kt](../app/src/main/java/io/github/tokenmonitor/mobile/network/WhenReset.kt) 仅请求 [公开 JSON](https://whenreset.uk/api/radar.json)（HTTPS GET，不跟随重定向，上限 2 MiB）。不传递 Hub、账户、令牌或用量；站点能看到 IP 和应用版本等常规请求信息。响应只在打开的面板中使用，不加入连接缓存、后台任务或提醒。离线演示不发请求。另行点按链接才打开固定原站或指定账号的 HTTPS 原帖。
+
+- 接受 `version=1`、`account.username=thsottiaux` 和至多 1000 条事件。按 `publishedAt` 逆序排列，按 `id` 去重，略去 `dismissed`。同步时效取 `sync.lastSuccessAt` 而非手机请求时间；状态异常、时间缺失、超过 1 小时或超前超过 1 分钟时提示延迟。
+- [预测逻辑](../app/src/main/java/io/github/tokenmonitor/mobile/model/ResetRadar.kt) 参考 [WhenReset 1.0.3](https://github.com/zack6116/obsidian-whenreset/blob/f9d0121417e756c4c47e93bef2c49cc86631d0c0/src/model.ts)。先取尚未确认且 `resetAt` 在未来的最近一项 `scheduled`。其次在最近一次确认之后、7 天内的候选原文里匹配星期提示，按美国太平洋时间和夏令时匹配同星期几的历史重置时刻，保留最多两项未来时刻及当日窗口截止时间。
+- 无上述依据时，只用已发布的 `completed` 重置和发卡记录，按 `occurrenceId`（缺失时用 `id`）保留最新一次。至少 5 个正间隔才估算。将长于当前等待时长的间隔升序排列，按从零起算的 `floor((n-1) × p)` 取第 25、50、75 分位，加到最近一次确认时间并去重。无可用间隔时不生成时间。一般积极信号、预告和待核实消息均不算确认；时间走过也不生成确认事件。
+
 ## Hub
 
 [Node 与电脑内置 Hub](https://github.com/Javis603/token-monitor/blob/3b2f86ce0143827fde93683bbb5ed8d81727efe7/src/hub/server.js) 以及 [Cloudflare Worker](https://github.com/Javis603/token-monitor/blob/3b2f86ce0143827fde93683bbb5ed8d81727efe7/worker/src/index.js) 使用同一套客户端代码。私有连接发送 `Authorization: Bearer <Hub Secret>`。公开模式只发无认证的公开统计请求，不能用它补全私有明细。
@@ -50,6 +58,7 @@ APK 从相同标签下载，文件跳转仅接受指定的 GitHub HTTPS 附件�
 - 私有 Hub 的模型别名仅影响分组，价格页展示电脑端共享的单价，不对已有费用重复计价。账户别名和排序不改变绑定标识。共享偏好在统计缓存中加密保存。公开模式不访问附加接口。
 - DeepSeek 模型的 `modelCosts` 可能缺少对应键，且不一定有 `modelUnpricedTokens`。仅在缺少金额、没有部分计价迹象、用量各分项能完整还原总数时单列参考价。保留明确的 0 和已知金额，跳过免费标记。优先按未经别名处理的完整 ID 匹配 `customPricing`（不区分大小写，保留渠道前缀）；自定义费率冲突或缺少所需分项时不拼用公开价。
 - 无自定义匹配时，[DeepSeekPricing.kt](../app/src/main/java/io/github/tokenmonitor/mobile/model/DeepSeekPricing.kt) 按 [DeepSeek 公开价](https://api-docs.deepseek.com/quick_start/pricing/)折算 Flash 和 V4 Pro 的美元参考范围。缓存读取按命中、普通输入与缓存写入按未命中计算，推理不重复计费。不从模型名推断实际服务商，不向服务商发送请求。只在展示时计算，既不写回 Hub 或统计缓存，也不改变趋势曲线、预算、组件或导出的 Hub 金额。
+- 工具行通过 `clientModels` 按原始模型 ID 关联。某个工具使用了该模型的全部 Token 时，可以直接沿用该模型的参考价；多个工具共用一个模型时，只对能由单个工具完整拆分的部分计价。工具行已有金额时不覆盖；交叉统计缺失时不凭工具名称推断模型或单价。参考金额只按模型汇总一次。
 - 4×2 小组件可选显示上次同步时运行和等待任务中的最高上下文占比。仅传递数字，默认关闭。标题、设备名、项目名和会话标识不进入组件摘要。
 
 ### 任务与刷新

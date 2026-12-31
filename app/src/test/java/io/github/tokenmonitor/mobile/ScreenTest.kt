@@ -71,6 +71,7 @@ class ScreenTest {
 
     @Test fun demoIsReadOnlyAndHasAllPages() {
         start()
+        compose.onNodeWithText("GPT 重置预测").assertIsDisplayed()
         screen("welcome")
         tap("先看离线演示")
         compose.onNodeWithText("1,284,690").assertIsDisplayed()

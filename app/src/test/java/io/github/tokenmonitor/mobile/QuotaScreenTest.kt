@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.inspector.WindowInspector
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -15,12 +16,15 @@ import io.github.tokenmonitor.mobile.ui.MonitorTheme
 import io.github.tokenmonitor.mobile.ui.Overview
 import io.github.tokenmonitor.mobile.ui.QuotaLogButton
 import io.github.tokenmonitor.mobile.ui.Quotas
+import io.github.tokenmonitor.mobile.ui.ResetRadarButton
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -47,6 +51,88 @@ class QuotaScreenTest {
         val file = File("build/reports/screens/$name.png")
         file.parentFile!!.mkdirs()
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun quotaRadarShowsOfflineExamplesAndFiltersWithoutChangingAccounts() {
+        val sample = Examples.data(now)
+        compose.setContent { MonitorTheme { Quotas(sample, now, true, {}, {}, {}, {}) } }
+        compose.onNodeWithText("GPT 重置预测").performClick()
+        compose.onNodeWithText("离线演示 · 示例数据", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("打开原站").assertDoesNotExist()
+        compose.onNodeWithContentDescription("刷新重置雷达").assertDoesNotExist()
+        compose.onNodeWithText("历史估算").assertIsDisplayed()
+        compose.onNodeWithText("第 25 分位", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("第 75 分位").assertIsDisplayed()
+        screen("reset-radar")
+        compose.onNodeWithText("预测依据").performClick()
+        compose.onNodeWithText("分位不是发生概率", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("下一页").performScrollTo().performClick()
+        compose.onNodeWithText("2 / 2").assertExists()
+        compose.onNodeWithText("发卡").performScrollTo().performClick()
+        compose.onAllNodesWithText("重置卡发放 · 已确认").assertCountEquals(2)
+        compose.onNodeWithText("额度重置 · 待核实").assertDoesNotExist()
+        compose.onNodeWithText("完成").performClick()
+        compose.onNodeWithText("Codex 重置雷达").assertDoesNotExist()
+        compose.onNodeWithText("73%").assertIsDisplayed()
+    }
+
+    @Test @Config(fontScale = 1.35f, qualifiers = "zh-rCN-w320dp-h640dp-night-xhdpi")
+    fun radarOnlyFetchesOnOpenOrRefreshAndKeepsLastReadIfOffline() {
+        val clock = mutableLongStateOf(now)
+        var count = 0
+        val card = RadarEvent("11", RadarKind.CARD, RadarStatus.SCHEDULED, now, "预告发卡",
+            resetAt = now + 3600000, postUrl = "https://x.com/thsottiaux/status/11")
+        compose.setContent { MonitorTheme {
+            ResetRadarButton(clock.longValue, demo = false) {
+                count++
+                if (count == 2) throw java.io.IOException("private text")
+                ResetRadar(listOf(card), now, syncOk = false)
+            }
+        } }
+        compose.runOnIdle { assertEquals(0, count) }
+        compose.onNodeWithText("GPT 重置预测").performClick()
+        compose.onNodeWithText("同步延迟", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("预告时间 · 距今 1 小时").assertIsDisplayed()
+        screen("reset-radar-dark")
+        compose.onNodeWithText("打开原站").performClick()
+        assertEquals("https://whenreset.uk/", shadowOf(compose.activity).nextStartedActivity.dataString)
+        compose.runOnIdle { clock.longValue += 3600000 }
+        compose.onNodeWithText("暂无可用的候选时间").assertIsDisplayed()
+        compose.onNodeWithText("重置卡发放 · 预告已过期").assertExists()
+        compose.onNodeWithText("重置卡发放 · 已确认").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(1, count) }
+        compose.onNodeWithContentDescription("刷新重置雷达").performClick()
+        compose.onNodeWithText("保留上次读取的内容", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("private text", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("重新读取").performClick()
+        compose.onNodeWithText("重新读取").assertDoesNotExist()
+        compose.onNodeWithText("查看原帖").performScrollTo().performClick()
+        assertEquals(card.postUrl, shadowOf(compose.activity).nextStartedActivity.dataString)
+        compose.runOnIdle { assertEquals(3, count) }
+    }
+
+    @Test fun closingRadarCancelsInFlightRetryAndNeverFetchesDuringDemo() {
+        val waiting = CompletableDeferred<ResetRadar>()
+        var requests = 0
+        var stopped = false
+        val demo = androidx.compose.runtime.mutableStateOf(false)
+        compose.setContent { MonitorTheme {
+            ResetRadarButton(now, demo.value) {
+                if (++requests == 1) throw java.net.UnknownHostException("private text")
+                try { waiting.await() } finally { stopped = true }
+            }
+        } }
+        compose.onNodeWithText("GPT 重置预测").performClick()
+        compose.onNodeWithText("重新读取").performClick()
+        compose.onNodeWithContentDescription("刷新重置雷达").assertIsNotEnabled()
+        compose.onNodeWithText("完成").performClick()
+        compose.runOnIdle {
+            assertTrue(stopped)
+            demo.value = true
+        }
+        compose.onNodeWithText("GPT 重置预测").performClick()
+        compose.onNodeWithText("历史估算").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(2, requests) }
     }
 
     @Test fun holdingNearTheSheetEdgeRevealsMoreRowsBeforeCommittingOnce() {

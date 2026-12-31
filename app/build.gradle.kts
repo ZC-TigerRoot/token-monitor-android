@@ -13,8 +13,8 @@ android {
         applicationId = "io.github.tokenmonitor.mobile"
         minSdk = 26
         targetSdk = 36
-        versionCode = 13
-        versionName = "2.3.1"
+        versionCode = 14
+        versionName = "2.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

@@ -100,6 +100,39 @@ class DeepSeekPricingTest {
             .all { it.reference == null })
     }
 
+    @Test fun toolReferencesUseExactCoverageAndNeverReplaceReportedAmounts() {
+        val tool = Breakdown("dsh", flash.tokens)
+        val model = flash.copy(parts = null)
+        val source = Usage(tool.tokens, models = listOf(flash), clients = listOf(tool),
+            clientModels = mapOf(tool.name to listOf(model)))
+        val prefs = HubPreferences(pricing = listOf(price))
+        val shown = source.presentModels(prefs)
+        assertEquals(3.25, shown.clients.single().reference?.low)
+        assertEquals(shown.models.single().reference, shown.clients.single().reference)
+        assertNull(shown.cost)
+        assertNull(shown.clients.single().cost)
+        assertNull(source.clients.single().reference)
+        fun forTool(row: Breakdown) = source.copy(clients = listOf(row)).presentModels(prefs).clients.single()
+        assertNull(forTool(tool.copy(cost = 0.0)).reference)
+        assertNull(forTool(tool.copy(cost = .05)).reference)
+        assertNull(forTool(tool.copy(tokens = 50)).reference)
+        assertNull(forTool(tool.copy(unpriced = 123)).reference)
+        assertEquals("部分参考 $3.25", forTool(tool.copy(tokens = 4_000_000)).costLabel())
+        assertNull(source.copy(clientModels = emptyMap()).presentModels(prefs).clients.single().reference)
+        assertNull(source.copy(clientModels = mapOf("dsh" to listOf(model.copy(cost = 0.0))))
+            .presentModels(prefs).clients.single().reference)
+    }
+
+    @Test fun multipleToolsUsingOneModelUseTheirOwnSplitsRatherThanTokenRatios() {
+        val a = Breakdown("dsh", 1_000_000, parts = TokenParts(0, 0, 1_000_000, 0))
+        val b = Breakdown("other", 2_000_000, parts = TokenParts(1_000_000, 1_000_000, 0, 0))
+        val data = Usage(flash.tokens, clients = listOf(a, b), models = listOf(flash),
+            clientModels = listOf(a, b).associate { it.name to listOf(Breakdown(id, it.tokens)) })
+        val shown = data.presentModels(HubPreferences(pricing = listOf(price)))
+        assertEquals(listOf(.25, 3.0), shown.clients.map { it.reference?.low })
+        assertEquals(shown.models.single().reference, shown.clients.referenceSubtotal())
+    }
+
     @Test fun privacyMasksReferencesAndDoesNotRecreateThemFromTokenCounts() {
         val usage = Usage(flash.tokens, models = listOf(flash)).presentModels(HubPreferences())
         val data = Saved(listOf(Connection(hub, Snapshot(0, HubUsage(usage, date = "2026-12-01")))),

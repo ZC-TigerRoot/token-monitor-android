@@ -100,18 +100,33 @@ internal class DeepSeekPricing(prefs: HubPreferences) {
             model(row, if (single) usage.parts else null)
         }
         if (models.none { it.reference != null }) return usage
-        // The tool/model cross-tab has no token split. Reuse a comparison only when the
-        // entire model belongs to one tool; never prorate across different providers.
+        // An intersection can use the split on either axis if it covers that whole row.
+        // With several tools and several models there is no safe way to prorate a split.
         val complete = models.filter { it.reference != null }.associateBy { it.name }
-        val matrix = usage.clientModels.mapValues { (_, rows) ->
+        val tools = usage.clients.associateBy { it.name }
+        val matrix = usage.clientModels.mapValues { (tool, rows) ->
+            val client = tools[tool]
             rows.map { row ->
                 val full = complete[row.name]
-                if (row.cost == null && full != null && row.tokens == full.tokens &&
-                    (row.unpriced == 0L || row.unpriced == row.tokens)) row.copy(reference = full.reference)
-                else row
+                when {
+                    full == null || row.cost != null || client?.cost == 0.0 -> row
+                    row.unpriced != 0L && row.unpriced != row.tokens -> row
+                    row.tokens == full.tokens -> row.copy(reference = full.reference)
+                    rows.size == 1 && client != null && row.tokens == client.tokens -> model(row, client.parts)
+                    else -> row
+                }
             }
         }
-        return usage.copy(models = models, clientModels = matrix)
+        // The default overview reads clients, not models or the nested cross-tab. Only
+        // attach a comparison to the tool; it must never be added back to the Hub total.
+        val clients = usage.clients.map { tool ->
+            val rows = matrix[tool.name].orEmpty()
+            val ref = rows.referenceSubtotal()
+            if (ref == null || tool.cost != null || rows.sumOf { it.tokens } > tool.tokens ||
+                (tool.unpriced > 0 && ref.tokens > tool.unpriced)) tool
+            else tool.copy(reference = ref)
+        }
+        return usage.copy(clients = clients, models = models, clientModels = matrix)
     }
 
     fun sessionModels(session: SessionRecord): List<Breakdown> = session.models.map { row ->

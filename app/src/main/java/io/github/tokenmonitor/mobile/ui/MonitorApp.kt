@@ -292,7 +292,7 @@ private fun MonitorContent(repo: Repository, route: Launch, state: MonitorState,
                                     val newCookie = editing && input.service == Service.CODINGPASS && input.secret.isNotBlank()
                                     message(if (newCookie) "Cookie 已更新，额度已刷新" else "连接成功，已保存到本机")
                                 })
-                            noSource -> Welcome(::addHub, { choose = true }, { widgets = false; demoRequested = true }, appearance, ::openUpdates)
+                            noSource -> Welcome(now, ::addHub, { choose = true }, { widgets = false; demoRequested = true }, appearance, ::openUpdates)
                             feature != null -> FeatureScreen(requireNotNull(feature), data, now, demo, state.alertWarning,
                                 back = { feature = null }, update = ::update, message = ::message,
                                 saveRules = { rules ->

@@ -77,6 +77,7 @@ internal fun BriefQuota(read: Reading, item: Window?, now: Long) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun Quotas(data: Saved, now: Long, demo: Boolean, pin: (Pin?) -> Unit,
                     add: () -> Unit, settings: () -> Unit, widgets: () -> Unit, update: ChangeOptions? = null,
@@ -108,21 +109,15 @@ internal fun Quotas(data: Saved, now: Long, demo: Boolean, pin: (Pin?) -> Unit,
         if (!demo && data.options.privacy && (missing.isNotEmpty() || entries.any { !it.fromHub })) {
             item(span = { GridItemSpan(maxLineSpan) }) { AccountPrivacyNotice() }
         }
-        if (entries.isEmpty() && missing.isEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                val fromHub = filter == 1
-                Empty(if (fromHub) R.drawable.ic_cloud else R.drawable.ic_wallet, "暂无账户额度",
-                    if (fromHub) "请先连接 Hub，并在电脑端启用账户的额度检测和同步。" else "添加账户，即可通过原项目使用的接口直接查询额度。",
-                    if (demo) null else if (fromHub) "查看设置" else "添加直查账户", if (fromHub) settings else add)
-            }
-        } else if (entries.isNotEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Row(Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically) {
+        item(key = "quota-actions", span = { GridItemSpan(maxLineSpan) }) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                if (entries.isNotEmpty()) {
                     TextButton(onClick = { panelOpen = !panelOpen }, contentPadding = PaddingValues(horizontal = 4.dp)) {
                         Text(if (panelOpen) "返回详情" else "可用性 · ${groups.size}", fontSize = 13.sp)
                     }
-                    Spacer(Modifier.weight(1f))
+                }
+                ResetRadarButton(now, demo)
+                if (entries.isNotEmpty()) {
                     TextButton(onClick = { sorting = true }, contentPadding = PaddingValues(horizontal = 6.dp)) {
                         Glyph(R.drawable.ic_tune, size = 15.dp, tint = colors.primary)
                         Text(if (options.order == QuotaOrder.DEFAULT) " 排序" else " ${options.order.label}", fontSize = 13.sp)
@@ -131,6 +126,14 @@ internal fun Quotas(data: Saved, now: Long, demo: Boolean, pin: (Pin?) -> Unit,
                         Text("桌面小组件", fontSize = 13.sp)
                     }
                 }
+            }
+        }
+        if (entries.isEmpty() && missing.isEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                val fromHub = filter == 1
+                Empty(if (fromHub) R.drawable.ic_cloud else R.drawable.ic_wallet, "暂无账户额度",
+                    if (fromHub) "请先连接 Hub，并在电脑端启用账户的额度检测和同步。" else "添加账户，即可通过原项目使用的接口直接查询额度。",
+                    if (demo) null else if (fromHub) "查看设置" else "添加直查账户", if (fromHub) settings else add)
             }
         }
         if (entries.any { !it.account.identified }) item(span = { GridItemSpan(maxLineSpan) }) {

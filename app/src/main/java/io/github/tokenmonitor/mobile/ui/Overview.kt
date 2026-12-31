@@ -25,8 +25,9 @@ import io.github.tokenmonitor.mobile.model.*
 import java.time.LocalDate
 import kotlin.math.min
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun Welcome(connect: () -> Unit, direct: () -> Unit, sample: () -> Unit, appearance: @Composable () -> Unit,
+internal fun Welcome(now: Long, connect: () -> Unit, direct: () -> Unit, sample: () -> Unit, appearance: @Composable () -> Unit,
                      updates: () -> Unit) {
     var customize by rememberSaveable { mutableStateOf(false) }
     if (customize) DetailSheet("外观", { customize = false }) { appearance() }
@@ -82,9 +83,9 @@ internal fun Welcome(connect: () -> Unit, direct: () -> Unit, sample: () -> Unit
         Spacer(Modifier.height(12.dp))
         Secondary("添加直查账户", icon = R.drawable.ic_key, onClick = direct)
         Spacer(Modifier.height(6.dp))
-        Row(Modifier.align(Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             TextButton(onClick = sample) { Text("先看离线演示", color = colors.onSurfaceVariant) }
-            VerticalDivider(Modifier.padding(horizontal = 8.dp).height(14.dp), color = colors.outlineVariant)
+            ResetRadarButton(now, demo = false)
             TextButton(onClick = updates) { Text("检查更新", color = colors.onSurfaceVariant) }
         }
         Spacer(Modifier.height(16.dp))
@@ -111,6 +112,7 @@ internal fun Welcome(connect: () -> Unit, direct: () -> Unit, sample: () -> Unit
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun Overview(data: Saved, now: Long, demo: Boolean, connect: () -> Unit, add: () -> Unit,
                       page: (Page) -> Unit, details: (DetailTab, String) -> Unit) {
@@ -146,10 +148,12 @@ internal fun Overview(data: Saved, now: Long, demo: Boolean, connect: () -> Unit
             Panel.TASKS -> TaskPanel(data, now) { details(DetailTab.SESSIONS, "today") }
             Panel.BUDGET -> BudgetCard(budgets, !server?.error.isNullOrEmpty())
             Panel.QUOTAS -> {
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("额度概览", fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("额度概览", fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.align(Alignment.CenterVertically))
+                    ResetRadarButton(now, demo)
                     TextButton(onClick = { page(Page.QUOTA) }, contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp),
-                        modifier = Modifier.heightIn(min = 34.dp)) {
+                        modifier = Modifier.heightIn(min = 34.dp).align(Alignment.CenterVertically)) {
                         Text("全部额度", fontSize = 13.sp)
                         Glyph(R.drawable.ic_arrow, size = 15.dp, tint = colors.primary)
                     }
@@ -209,7 +213,7 @@ internal fun Overview(data: Saved, now: Long, demo: Boolean, connect: () -> Unit
 }
 
 @Composable
-private fun Modifier.heroSurface(): Modifier {
+internal fun Modifier.heroSurface(): Modifier {
     val theme = palette
     return clip(RoundedCornerShape(26.dp)).background(theme.hero).drawBehind {
         drawCircle(Brush.radialGradient(listOf(theme.swatch.copy(alpha = .13f), Color.Transparent),

@@ -7,6 +7,9 @@ ZC-TigerRoot, copyright (c) 2026. See CodingPass-MIT.txt.
 https://github.com/Javis603/token-monitor-plugins/tree/main/plugins/codingpass
 Vercel Token Pass quota rules and icon adapted from the Vercel Token Pass
 1.0.0 plugin (vercel-token-pass).
+Codex reset forecast rules adapted from WhenReset by zackzhangkai (2026).
+https://github.com/zack6116/obsidian-whenreset · See WhenReset-MIT.txt.
+Public event data: https://whenreset.uk/ (not affiliated with OpenAI).
 All product names, trademarks and logos belong to their respective owners.
 No provider, Xiaomi or the upstream project endorses this app.
 

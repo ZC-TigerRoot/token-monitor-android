@@ -126,7 +126,8 @@ internal fun Settings(
     }
     if (license) {
         val notice = remember {
-            listOf("NOTICE.txt", "TokenMonitor-MIT.txt", "CodingPass-MIT.txt", "Manrope-OFL.txt", "Apache-2.0.txt").joinToString("\n\n") {
+            listOf("NOTICE.txt", "TokenMonitor-MIT.txt", "CodingPass-MIT.txt", "WhenReset-MIT.txt",
+                "Manrope-OFL.txt", "Apache-2.0.txt").joinToString("\n\n") {
                 context.assets.open("licenses/$it").bufferedReader().use { reader -> reader.readText() }
             }
         }

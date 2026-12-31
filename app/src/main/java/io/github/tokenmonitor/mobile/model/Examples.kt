@@ -4,6 +4,18 @@ import java.time.LocalDate
 
 /** In-memory only. Always behind an explicit demo action, never mixed with real connections. */
 object Examples {
+    internal fun resetRadar(now: Long): ResetRadar {
+        val hour = 3_600_000L
+        val history = listOf(840L, 676L, 579L, 459L, 310L, 230L, 49L).mapIndexed { i, ago ->
+            val card = i == 2 || i == 5
+            RadarEvent("demo-$i", if (card) RadarKind.CARD else RadarKind.RESET, RadarStatus.COMPLETED,
+                now - ago * hour, if (card) "部分订阅用户收到了一张重置卡。" else "本轮额度重置已完成。")
+        }
+        val hint = RadarEvent("demo-hint", RadarKind.RESET, RadarStatus.CANDIDATE, now - 4 * hour,
+            "下一次重置尚未公布具体时间。")
+        return ResetRadar(history + hint, now, syncOk = true)
+    }
+
     fun data(now: Long): Saved {
         val today = now.localDate()
         val record = Source(Service.HUB, id = "example", name = "示例服务器")
